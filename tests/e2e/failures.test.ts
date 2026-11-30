@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { describe, test } from "vitest";
 import { tail } from "../../src/commands.ts";
 import { useE2E } from "../../src/e2e.ts";
-import { expectNothingRunning, expectPromisesKept, type Chain } from "../../src/invariants.ts";
+import { expectExport, expectNothingRunning, expectPromisesKept, type Chain } from "../../src/invariants.ts";
 import { listFiles, writeFile } from "../../src/project.ts";
 import { lineage } from "../../src/read.ts";
 import { expectNothingLanded, pulseUnderWay } from "./shared.ts";
@@ -82,8 +82,9 @@ describe("failures on purpose", () => {
     ctx.expect.soft(run.result.code, "stopped with Ctrl-C, turri does not exit 130").toBe(130);
     ctx.expect.soft(run.report?.outcome.status, "stopped with Ctrl-C, the run report does not say interrupted").toBe("interrupted");
     ctx.expect.soft(run.view?.pulses.some((pulse) => pulse.finished?.landed === true), "a pulse landed after Ctrl-C").toBe(false);
-    // The ledger says who stopped it: the person, with Ctrl-C - not turri.
+    // The pulse under way is stopped, and the ledger says who stopped it: the person, with Ctrl-C - not turri.
     const stoppedBy = (run.view?.pulses ?? []).filter((pulse) => pulse.finished?.status === "stopped").map((pulse) => pulse.finished?.stoppedBy);
+    ctx.expect.soft(stoppedBy.length, "Ctrl-C mid-pulse, and the ledger records no pulse as stopped").toBeGreaterThan(0);
     ctx.expect.soft(stoppedBy, "the ledger says turri stopped a pulse the person stopped with Ctrl-C").toEqual(stoppedBy.map(() => "person"));
   });
 
@@ -105,7 +106,8 @@ describe("failures on purpose", () => {
       const why = `\n${tail(stopped.result.output, 20)}`;
       ctx.expect.soft(stopped.report?.outcome.status, `the run report does not say the run was interrupted${why}`).toBe("interrupted");
       ctx.expect.soft(stopped.report?.outcome.signal, "the run report does not name the signal").toBe(signal);
-      ctx.expect.soft(stopped.report?.build_dir_export, "the run ended, and its report says nothing of the export - made however it ends").toBeDefined();
+      // The export is made as the process exits, from the last commit: its report says how it went.
+      expectExport(ctx.expect, project, stopped, "tally", { said: true });
       await expectNothingRunning(ctx.expect, project, stopped.result.pid);
 
       const debugBefore = listFiles(join(project.dir, ".turri", "debug"));

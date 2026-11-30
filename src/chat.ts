@@ -250,6 +250,16 @@ export class Chat implements ChatSession {
     return told;
   }
 
+  /** What turri told the chat as a pulse ended - its line's text - or undefined when it was not told. */
+  pulseLine(id: string): string | undefined {
+    let text: string | undefined;
+    for (const { record } of this.records) {
+      const entry = record.type === "entry_appended" ? (record.entry as { customType?: string; data?: { id?: string; text?: unknown } }) : undefined;
+      if (entry?.customType === "turri_job" && entry.data?.id === id && typeof entry.data.text === "string") text = entry.data.text;
+    }
+    return text;
+  }
+
   /** The tools the chat's agent called, and with what. */
   toolCalls(): Array<{ name: string; args: Record<string, unknown> }> {
     return this.records

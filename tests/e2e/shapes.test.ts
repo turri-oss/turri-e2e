@@ -4,7 +4,7 @@ import { describe, test } from "vitest";
 import { tail } from "../../src/commands.ts";
 import { useE2E } from "../../src/e2e.ts";
 import { expectPromisesKept, type Chain } from "../../src/invariants.ts";
-import { snapshot } from "../../src/project.ts";
+import { listFiles, snapshot } from "../../src/project.ts";
 import { committedFiles, drift, moduleDir } from "../../src/read.ts";
 import { buildingCalls, expectNothingLanded, failureReports } from "./shared.ts";
 
@@ -33,6 +33,10 @@ describe("project shapes", () => {
     const base = snapshot(join(project.dir, "existing"), []);
     const { runs } = await e2e.regenerateAndCheck(project, ["tally.plain"], tally, { before: e2e.snapshot(project) });
     ctx.expect.soft(snapshot(join(project.dir, "existing"), []), "the base folder changed").toEqual(base);
+    // The record of where the codebase started is turri's own: an export leaves it out.
+    for (const run of runs.filter((each) => each.report?.build_dir_export?.exported === true)) {
+      ctx.expect.soft(listFiles(run.buildDir), `the export to ${run.buildDir} carries the base folder's record`).not.toContain(".turri-base.json");
+    }
     if (runs.some((run) => (run.report?.pulses.counts.landed ?? 0) > 0)) {
       const committed = committedFiles(project.dir, "tally", "code");
       ctx.expect.soft(committed, "the codebase does not record where it started from (code/.turri-base.json)").toContain(".turri-base.json");

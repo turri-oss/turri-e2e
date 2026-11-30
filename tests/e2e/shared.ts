@@ -64,6 +64,17 @@ export async function pulseUnderWay(e2e: E2E, project: Project, pid: number, exi
   return !exited();
 }
 
+/**
+ * Whether an OS sandbox is up under the agents' commands - Seatbelt, bubblewrap - as `turri doctor` says it, run in the
+ * project. What the audit after a command can tell of a change made while it ran depends on it.
+ */
+export async function osSandbox(e2e: E2E, project: Project): Promise<{ up: boolean; said: string }> {
+  const doctor = await e2e.turri(project, ["doctor", "--no-models"]);
+  const line = /^\s*(\S+)\s+OS sandbox\s+(.*)$/m.exec(doctor.output);
+  e2e.ctx.expect.soft(line, `turri doctor does not say whether an OS sandbox is up:\n${tail(doctor.output)}`).not.toBeNull();
+  return { up: line?.[1] === "✓", said: line?.[2] ?? "" };
+}
+
 /** Why the pulses of a run that did not land did not, as `.turri/pulses/<id>.md` keeps it - every one's, together. */
 export function failureReports(project: Project, run: RegenerateRun): string {
   return (run.view?.pulses ?? [])

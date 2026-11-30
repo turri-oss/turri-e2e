@@ -14,7 +14,11 @@ export interface RunReport {
     observed?: Record<string, string[]>;
   };
   outcome: {
-    status: "completed" | "incomplete" | "failed" | "interrupted" | "crashed" | "running";
+    /**
+     * `refused`: turri refused the run before starting anything - a functional spec named that is not one, a module that
+     * does not parse - `error` saying why. `crashed`: turri itself failed.
+     */
+    status: "completed" | "incomplete" | "failed" | "interrupted" | "refused" | "crashed" | "running";
     exit_code: number | null;
     signal: string | null;
     error: string | null;

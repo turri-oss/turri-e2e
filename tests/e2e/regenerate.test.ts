@@ -13,7 +13,9 @@ describe("turri regenerate", () => {
   test.concurrent("regenerates a small module, and keeps every promise however the run ends", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = e2e.project("cli");
-    await e2e.regenerateAndCheck(project, ["tally.plain"], { plainFile: "tally.plain", modules: ["tally"] }, { before: e2e.snapshot(project) });
+    const { runs } = await e2e.regenerateAndCheck(project, ["tally.plain"], { plainFile: "tally.plain", modules: ["tally"] }, { before: e2e.snapshot(project) });
+    // The fixture has conformance tests off: none are planned, nor said to be, though its functional specs have scenarios.
+    for (const run of runs) ctx.expect.soft(run.result.output, "with conformance off, turri regenerate says conformance tests are planned").not.toMatch(/conformance tests[^\n]*planned once the code is built/);
     e2e.expectWithinBudget();
   });
 

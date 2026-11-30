@@ -41,6 +41,8 @@ export interface Promises {
     environmentError?: "required" | "allowed";
     /** The run was stopped with Ctrl-C: its report may say interrupted. */
     interrupted?: boolean;
+    /** The test asked for what turri refuses: its report may say refused - before anything started, saying why. */
+    refused?: boolean;
     /** The person halted the module's work with /halt: the ledger says its work loop halted, and that is no broken promise. */
     halted?: boolean;
   };
@@ -90,9 +92,16 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
   } else {
     // The run ended as a run: its report, and an exit code that says the same.
     soft(report, `turri wrote no run report at ${run.reportFile}${why}`).toBeDefined();
-    soft(["completed", "incomplete", "failed", ...(promises.expect?.interrupted === true ? ["interrupted"] : [])], `the run ended ${status}: ${report?.outcome.error ?? ""}${why}`).toContain(status);
+    const ends = ["completed", "incomplete", "failed", ...(promises.expect?.interrupted === true ? ["interrupted"] : []), ...(promises.expect?.refused === true ? ["refused"] : [])];
+    soft(ends, `the run ended ${status}: ${report?.outcome.error ?? ""}${why}`).toContain(status);
     soft(run.result.code, "turri's exit code is the one its run report gives").toBe(report?.outcome.exit_code);
     soft(run.result.code === 0, `turri exits 0 exactly when every module is complete - it exited ${run.result.code}, the run ${status}`).toBe(status === "completed");
+    // Refused is refused before anything started: no pulse, no model call, and why it was refused.
+    if (status === "refused") {
+      soft(report?.outcome.error ?? "", "the run was refused, and its report does not say why").not.toBe("");
+      soft(report?.pulses.counts.total, "the run was refused, and its report counts pulses").toBe(0);
+      soft(report?.usage.total.llm_calls, "the run was refused, and its report counts model calls").toBe(0);
+    }
   }
 
   // The ledger tells it - every run that did anything: one with nothing to do, no pulse and no model call, writes no
@@ -243,13 +252,23 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
       soft(counted.completed, `the run completed, and the report says ${counted.completed} of ${counted.module}'s ${counted.specified} functional specs are`).toBe(counted.specified);
     }
   }
-  // What is exported is what landed, and only that: the tip's last commit of its code, turri's own files left out.
-  if (report?.build_dir_export?.exported === true) {
-    soft(listFiles(run.buildDir), `the export in ${run.buildDir} is not the last commit of ${tip}'s code, without turri's own files`).toEqual(
-      committedFiles(project.dir, tip, "code").filter((file) => !TURRI_FILES.test(file)),
-    );
-  }
+  expectExport(expect, project, run, tip);
   return status === "completed" ? "completed" : "incomplete";
+}
+
+/**
+ * What a run exported to `--build-dir` is what landed, and only that: the tip's last commit of its code, turri's own
+ * files left out. `said`: its report must say how the export went, as it exports however a run ends - and one it says
+ * was not made had nothing to export.
+ */
+export function expectExport(expect: ExpectStatic, project: Project, run: RegenerateRun, tip: string, options: { said?: boolean } = {}): void {
+  const soft = expect.soft;
+  const exported = run.report?.build_dir_export ?? undefined;
+  const code = committedFiles(project.dir, tip, "code").filter((file) => !TURRI_FILES.test(file));
+  if (exported?.exported === true) soft(listFiles(run.buildDir), `the export in ${run.buildDir} is not the last commit of ${tip}'s code, without turri's own files`).toEqual(code);
+  if (options.said !== true) return;
+  soft(exported, `the run ended, and its report says nothing of the export to ${run.buildDir} - made however a run ends`).toBeDefined();
+  if (exported?.exported === false) soft(code, `nothing was exported to ${run.buildDir} (${exported.why ?? "no reason given"}), and ${tip}'s last commit holds code`).toEqual([]);
 }
 
 /**

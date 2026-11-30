@@ -20,6 +20,8 @@ interface Trace {
   decisions: string[];
   /** Judge lines: one per judge spent. */
   judges: number;
+  /** The model each judge spent ran on, as its line names it. */
+  judgeModels: string[];
   /** Gates failed for want of an artifact, no judge spent. */
   noArtifact: number;
   /** Whether a step wrote an artifact. */
@@ -34,6 +36,7 @@ function traceOf(output: string): Trace {
     attempts: lines.map((line) => /^> step \S+ attempt (\d+)/.exec(line)?.[1]).filter((n): n is string => n !== undefined).map(Number),
     decisions: lines.map((line) => /^ {2}(advance|retry|escalate|abort) <- gate /.exec(line)?.[1]).filter((d): d is string => d !== undefined),
     judges: lines.filter((line) => /^ {2}judge \d+ /.test(line)).length,
+    judgeModels: lines.map((line) => /^ {2}judge \d+ \((.*?)\): /.exec(line)?.[1]).filter((model): model is string => model !== undefined),
     noArtifact: lines.filter((line) => /^> gate \S+ no artifact - failing without spending judges/.test(line)).length,
     wroteArtifact: lines.some((line) => /^ {2}\| /.test(line)),
     complete: lines.some((line) => /^run complete\b/.test(line)),
@@ -41,11 +44,22 @@ function traceOf(output: string): Trace {
   };
 }
 
-/** Run a gated skill of the fixture to its end. Asked to accept a failed gate, it answers nothing: no. */
+/**
+ * The model cultivate runs on: the coding model as `provider/id:level` - with a level, which a gate's judge, given the
+ * same model, has to take apart from the model's id.
+ */
+const MODEL = /:[a-z]+$/.test(settings.codingModel) ? settings.codingModel : `${settings.codingModel}:low`;
+
+/**
+ * Run a gated skill of the fixture to its end. Asked to accept a failed gate, it answers nothing: no. Every judge it
+ * spends - the gates name no model of their own - runs on the model it was given, its level apart.
+ */
 async function cultivate(e2e: E2E, project: Project, skill: string): Promise<{ result: TurriResult; trace: Trace }> {
-  const result = await e2e.turri(project, ["cultivate", skill, "--model", settings.codingModel], { heavy: true, input: "\n\n\n" });
+  const result = await e2e.turri(project, ["cultivate", skill, "--model", MODEL], { heavy: true, input: "\n\n\n" });
   await expectNothingRunning(e2e.ctx.expect, project, result.pid);
-  return { result, trace: traceOf(result.output) };
+  const trace = traceOf(result.output);
+  e2e.ctx.expect.soft(trace.judgeModels, `a judge ran on another model than ${MODEL}, the one given\n${tail(result.output, 40)}`).toEqual(trace.judgeModels.map(() => MODEL));
+  return { result, trace };
 }
 
 describe("cultivate's gates", () => {
@@ -79,6 +93,7 @@ describe("cultivate's gates", () => {
     const why = `\n${tail(result.output, 40)}`;
     ctx.expect.soft(trace.attempts, `max_retries: 0 allows one attempt${why}`).toEqual([1]);
     ctx.expect.soft(trace.decisions, `the first failure escalates instead of retrying${why}`).toEqual(["escalate"]);
+    ctx.expect.soft(trace.judges, `one judge for the gate, its artifact there${why}`).toBe(trace.attempts.length - trace.noArtifact);
     ctx.expect.soft(trace.aborted, `the escalation was refused, and the run did not stop at the gate${why}`).toBe(true);
     ctx.expect.soft(result.code, `cultivate exits 1 when the run stops at a gate${why}`).toBe(1);
   });
@@ -90,6 +105,7 @@ describe("cultivate's gates", () => {
     const why = `\n${tail(result.output, 40)}`;
     ctx.expect.soft(trace.attempts, `abort allows no retry, whatever max_retries says${why}`).toEqual([1]);
     ctx.expect.soft(trace.decisions, `the first failure aborts${why}`).toEqual(["abort"]);
+    ctx.expect.soft(trace.judges, `one judge for the gate, its artifact there${why}`).toBe(trace.attempts.length - trace.noArtifact);
     ctx.expect.soft(trace.aborted, `the run did not stop at the gate${why}`).toBe(true);
     ctx.expect.soft(result.code, `cultivate exits 1 when the run stops at a gate${why}`).toBe(1);
   });

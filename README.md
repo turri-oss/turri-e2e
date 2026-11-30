@@ -64,7 +64,7 @@ The suite writes the models and `review` into each fixture's `config.turri.yaml`
 
 After every regeneration (`src/invariants.ts`), however it ended:
 
-- **It ended as a run:** a run report, and an exit code that matches it. Exit 0 exactly when every module is complete.
+- **It ended as a run:** a run report, and an exit code that matches it. Exit 0 exactly when every module is complete. It ends `refused` only where its test asks for something turri refuses, and then before anything started, saying why.
 - **The ledger tells it:**
   - each pulse goes from queued to finished;
   - every pulse that landed made model calls, and they are recorded;
@@ -108,7 +108,7 @@ The results are read through the core's public interface, `@turri-dev/core/proje
 | file | what it covers |
 | --- | --- |
 | `regenerate.test.ts` | the basic test, a chain, `hello` run for real, a second run that does nothing, the run report while it runs |
-| `incremental.test.ts` | functional specs changed, deleted, added, renamed, regenerated again by id and by number; a definition changed, an implementation req added; `--from-scratch`; a change made during a run; `--dry-run` |
+| `incremental.test.ts` | functional specs changed, deleted, added, renamed, regenerated again by id, and refused by number; a definition changed, an implementation req added; `--from-scratch`; a change made during a run; `--dry-run` |
 | `chain.test.ts` | a change below the tip, `--from-scratch-chain`, a codebase that has to start over |
 | `failures.test.ts` | a missing toolchain, a missing model, tests that never pass, a script past its time limit, Ctrl-C, a second Ctrl-C, SIGTERM, SIGHUP, a refusal |
 | `kill.test.ts`, `machine.test.ts` | `kill -9` mid-pulse and started again; three turris on one machine |

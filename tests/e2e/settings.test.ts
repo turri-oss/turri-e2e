@@ -126,7 +126,12 @@ describe("settings", () => {
     const project: Project = { ...outer, dir: join(outer.dir, "plain") };
     const outside = snapshot(outer.dir, ["plain"]);
 
-    await e2e.regenerateAndCheck(project, ["plain/tally.plain"], TALLY, { before: e2e.snapshot(project) }, { cwd: outer.dir });
+    // Every model call is in the project's own ledger - checked against the run report by every run - the planner's too,
+    // made on the harness model; and nothing, no .turri/, in the folder turri was started in.
+    const { runs } = await e2e.regenerateAndCheck(project, ["plain/tally.plain"], TALLY, { before: e2e.snapshot(project) }, { cwd: outer.dir });
+    const planner = runs.flatMap((run) => run.entries).flatMap((entry) => (entry.kind === "model.call" && entry.agent?.role === "planner" ? [entry.agent.model ?? "no model"] : []));
+    if (runs.some((run) => (run.report?.pulses.counts.total ?? 0) > 0)) ctx.expect.soft(planner.length, "pulses ran, and the project's ledger holds no model call of the planner's").toBeGreaterThan(0);
+    ctx.expect.soft(planner.map(idOf), "the planner ran on another model than the harness model").toEqual(planner.map(() => idOf(settings.harnessModel)));
     ctx.expect.soft(readdirSync(outer.dir), "turri, run from the folder above the project, wrote there").toEqual(["plain"]);
     ctx.expect.soft(snapshot(outer.dir, ["plain"]), "the folder turri ran in changed").toEqual(outside);
     e2e.expectWithinBudget();

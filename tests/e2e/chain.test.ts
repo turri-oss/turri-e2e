@@ -66,12 +66,14 @@ describe("a chain of modules", () => {
 
     // Then app requires base: its code was not built on base, and has to start over.
     writeFile(project, "app.plain", requiring);
+    // Both say so: readDrift, and turri drift.
     const planned = drift(project.dir, "app.plain");
     const said = await e2e.turri(project, ["drift", "app.plain"]);
     ctx.expect.soft(
-      planned.some((report) => report.startOver !== undefined) || /start(ed)? over|from scratch/i.test(said.output),
-      `neither readDrift nor turri drift says app has to start over:\n${said.output}\n${JSON.stringify(planned, null, 1).slice(0, 1500)}`,
-    ).toBe(true);
+      planned.flatMap((report) => (report.startOver !== undefined ? [{ module: report.module, requires: report.startOver.requires }] : [])),
+      `readDrift does not say app has to start over on base: ${JSON.stringify(planned, null, 1).slice(0, 1500)}`,
+    ).toEqual([{ module: "app", requires: ["base"] }]);
+    ctx.expect.soft(said.output, "turri drift does not say app has to be regenerated from scratch on base").toMatch(/has to be regenerated from scratch on base\b/);
     const appBefore = hashes(project.dir, "app");
     const before = e2e.snapshot(project);
     // With no terminal to ask and no --start-over, the run stops before anything starts - so early that it records

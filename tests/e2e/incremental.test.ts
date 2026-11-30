@@ -1,13 +1,13 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "vitest";
 import { tail } from "../../src/commands.ts";
-import { useE2E } from "../../src/e2e.ts";
+import { useE2E, type E2E } from "../../src/e2e.ts";
 import { expectPromisesKept } from "../../src/invariants.ts";
 import { waitUntil } from "../../src/processes.ts";
-import { changedFiles, editFile, removeFile, snapshot } from "../../src/project.ts";
+import { changedFiles, editFile, listFiles, removeFile, snapshot, type Project } from "../../src/project.ts";
 import { drift, driftCases, ledgerRunOf, lineage, moduleDir, pulseCases, runEntries } from "../../src/read.ts";
-import { built, COUNT_CHARS, COUNT_WORDS, TALLY } from "./shared.ts";
+import { built, COUNT_CHARS, COUNT_WORDS, osSandbox, pulseUnderWay, TALLY } from "./shared.ts";
 
 /**
  * A change to ***plain after the code is built regenerates what changed and nothing else. Each test builds tally
@@ -64,6 +64,8 @@ describe("incremental changes", () => {
       "the ledger records the rename",
     ).toEqual([ctx.expect.stringMatching(/^func-id \S*count-words -> \S*word-count$/)]);
     ctx.expect.soft(pulseCases(runs.flatMap((run) => run.view?.pulses ?? [])), "a pure rename queued work for an agent").toEqual({ add: [], patch: [], delete: [], again: [] });
+    // With conformance off as with it on: nothing is regenerated for a rename - no pulse at all.
+    ctx.expect.soft(runs.flatMap((run) => (run.view?.pulses ?? []).map((pulse) => `${pulse.id} (${pulse.queued?.title ?? pulse.queued?.summary ?? ""})`)), "a pure rename started a pulse").toEqual([]);
     const codeAfter = snapshot(code, []);
     const changed = [...new Set([...codeBefore.keys(), ...codeAfter.keys()])].filter((file) => !records(file) && codeBefore.get(file) !== codeAfter.get(file));
     ctx.expect.soft(changed, "the rename changed the code").toEqual([]);
@@ -157,45 +159,120 @@ describe("changes that are not to a functional spec", () => {
     e2e.expectWithinBudget();
   });
 
-  test.concurrent("a functional spec named by its number to regenerate again is rebuilt, and nothing else", async (ctx) => {
+  test.concurrent("a functional spec named by its number is refused, told to name its func-id, and nothing is written or spent", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = await built(e2e);
     if (project === undefined) return;
-    // `turri regenerate <file.plain> 2`: the module's second functional spec, count-lines.
-    const { runs } = await e2e.regenerateAndCheck(project, ["tally.plain", "2"], TALLY, { before: e2e.snapshot(project) });
-    ctx.expect.soft(pulseCases(runs.flatMap((run) => run.view?.pulses ?? [])), "what the pulses were queued to regenerate").toEqual({ add: [], patch: [], delete: [], again: ["tally:count-lines"] });
-    e2e.expectWithinBudget();
+    // `turri regenerate <file.plain> 2`, as the docs gave it when functional specs were numbered: tally's second,
+    // count-lines. A functional spec is named `<module>:<func-id>`, never by its number.
+    const everything = snapshot(project.dir, []);
+    const before = e2e.snapshot(project);
+    const run = await e2e.regenerate(project, ["tally.plain", "2"], { happyPath: false });
+    await expectPromisesKept(ctx.expect, project, run, TALLY, { before, expect: { refused: true } });
+    const why = `\n${tail(run.result.output, 15)}`;
+    ctx.expect.soft(run.report?.outcome.status, `turri regenerate tally.plain 2 was not refused${why}`).toBe("refused");
+    ctx.expect.soft(run.result.code, `refused, and turri did not exit 1${why}`).toBe(1);
+    ctx.expect.soft(run.report?.outcome.error ?? "", "the refusal does not say to name it tally:count-lines").toContain("tally:count-lines");
+    // Nothing written - the code, its history, turri's scratch, the export - and no model called.
+    ctx.expect.soft(changedFiles(everything, snapshot(project.dir, [])), "the refused run wrote files in the project").toEqual([]);
+    ctx.expect.soft(existsSync(run.buildDir), `the refused run made the build folder ${run.buildDir}`).toBe(false);
+    ctx.expect.soft(run.report?.usage.total.llm_calls, "the refused run called a model").toBe(0);
+    ctx.expect.soft(run.entries.filter((entry) => entry.kind === "model.call").length, "the ledger holds a model call of the refused run").toBe(0);
   });
 });
+
+/** An edit of tally.plain the test made: what it wrote, and the instants either side of writing it. */
+interface Edit {
+  text: string;
+  from: number;
+  to: number;
+}
+
+/**
+ * How long an agent's command must have run before an edit, and on after it, to have run across it: the audit looks
+ * at the project as the command starts and as it ends, a little inside the tool call the ledger times.
+ */
+const ACROSS_MARGIN_MS = 150;
+
+/**
+ * Add count-chars to tally.plain while a pulse is under way, as a person in an editor would, and keep editing it - a
+ * blank line more at its end each time, so each edit is a change and none changes what turri plans - until the ledger
+ * shows one of the agents' commands ran across an edit: a `bash` tool call that started before it and ended after it.
+ * Each edit is written beside the project and renamed into place, so turri never reads it half-written. Gives every
+ * edit, and the one a command ran across - undefined when the run ended first.
+ */
+async function editAcrossACommand(e2e: E2E, project: Project, pid: number, exited: () => boolean): Promise<{ edits: Edit[]; across: Edit | undefined }> {
+  const path = join(project.dir, "tally.plain");
+  const next = join(project.root, "tally.plain.next");
+  const added = `${readFileSync(path, "utf8").trimEnd()}\n${COUNT_CHARS}`;
+  const edits: Edit[] = [];
+  let across: Edit | undefined;
+  await waitUntil(
+    () => {
+      if (exited()) return true;
+      const run = ledgerRunOf(project.dir, pid);
+      const commands = (run !== undefined ? runEntries(project.dir, run) : []).flatMap((entry) =>
+        entry.kind === "tool.call" && entry.tool === "bash" ? [{ from: Date.parse(entry.ts) - entry.ms, to: Date.parse(entry.ts) }] : [],
+      );
+      across = edits.find((edit) => commands.some((command) => command.from + ACROSS_MARGIN_MS < edit.from && edit.to + ACROSS_MARGIN_MS < command.to));
+      if (across !== undefined) return true;
+      const text = `${added}${"\n".repeat(edits.length)}`;
+      writeFileSync(next, text);
+      const from = Date.now();
+      renameSync(next, path);
+      edits.push({ text, from, to: Date.now() });
+      return false;
+    },
+    { timeoutMs: 20 * 60_000, everyMs: 250, signal: e2e.ctx.signal },
+  );
+  return { edits, across };
+}
+
+/** What the audit kept of a project file before it put it back: each `.turri/put-back/<time>/<file>`'s text. */
+function keptCopies(project: Project, file: string): string[] {
+  const dir = join(project.dir, ".turri", "put-back");
+  return listFiles(dir)
+    .filter((path) => path.slice(path.indexOf("/") + 1) === file)
+    .map((path) => readFileSync(join(dir, path), "utf8"));
+}
 
 describe("a ***plain change made during a run", () => {
   test.concurrent("is regenerated in the same run, once the pulse under way ends", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = e2e.project("cli");
+    // Behind an OS sandbox, a change where the command could write nothing is not its: the audit leaves it. With none,
+    // it cannot tell the person's edit from the command's: it puts it back, keeping what the file held first.
+    const sandbox = await osSandbox(e2e, project);
     const under = await e2e.startRegenerate(project, ["tally.plain"]);
     let exited = false;
     void under.running.done.then(() => (exited = true));
-    // A pulse under way: started, its agents calling the model.
-    await waitUntil(
-      () => {
-        if (exited) return true;
-        const run = ledgerRunOf(project.dir, under.running.pid);
-        return run !== undefined && runEntries(project.dir, run).some((entry) => entry.kind === "model.call" && entry.job !== undefined);
-      },
-      { timeoutMs: 20 * 60_000, everyMs: 500, signal: ctx.signal },
-    );
-    if (exited) {
+    if (!(await pulseUnderWay(e2e, project, under.running.pid, () => exited))) {
       await e2e.note("the run ended before a pulse was under way: nothing to change during it");
       return;
     }
-    editFile(project, "tally.plain", (text) => `${text.trimEnd()}\n${COUNT_CHARS}`);
+    const { edits, across } = await editAcrossACommand(e2e, project, under.running.pid, () => exited);
+    // As the person left it - with no sandbox, as the audit after the command that ran across it put it back.
     const before = e2e.snapshot(project);
     const run = await under.ended;
-    // The person's edit is theirs: nothing turri does - an agent's command audited as it ends among it - may undo it.
-    ctx.expect.soft(readFileSync(join(project.dir, "tally.plain"), "utf8"), "turri put back the edit the person made to tally.plain during the run").toContain("# count-chars");
-    // Exit 0 only when the code is regenerated from the spec as it is now - the change included.
+    const now = readFileSync(join(project.dir, "tally.plain"), "utf8");
+    const audits = run.entries.flatMap((entry) => (entry.kind === "audit.putBack" ? [entry] : []));
+    if (edits.length === 0) await e2e.note("the run ended before tally.plain was edited: nothing changed during it");
+    else if (across === undefined) await e2e.note(`the run ended before an agent's command ran across one of the ${edits.length} edits: the audit never met one`);
+    // The person's edit is theirs. Behind a sandbox - or where no command ran across it - nothing turri does undoes it.
+    if (edits.length > 0 && (sandbox.up || across === undefined)) {
+      ctx.expect.soft(now, `turri changed tally.plain from the edit the person made during the run (OS sandbox: ${sandbox.said})`).toBe(edits.at(-1)?.text);
+    }
+    if (across !== undefined && sandbox.up) {
+      ctx.expect.soft(audits.reduce((sum, audit) => sum + (audit.others ?? 0), 0), "an agent's command ran across the person's edit, and the audit did not leave it as someone else's").toBeGreaterThan(0);
+    }
+    if (across !== undefined && !sandbox.up) {
+      // With no sandbox to say whose it was, the edit is put back - but nothing of the person's is lost.
+      ctx.expect.soft(keptCopies(project, "tally.plain").some((text) => edits.some((edit) => edit.text === text)), `with no OS sandbox (${sandbox.said}), the edit put back is not kept in .turri/put-back/<time>/tally.plain`).toBe(true);
+      ctx.expect.soft(audits.reduce((sum, audit) => sum + (audit.kept ?? 0), 0), "the audit put back the person's edit, and does not say it kept it").toBeGreaterThan(0);
+    }
+    // Exit 0 only when the code is regenerated from the spec as it is now - the change included, where it stayed.
     const outcome = await expectPromisesKept(ctx.expect, project, run, TALLY, { before });
-    ctx.expect.soft(pulseCases(run.view?.pulses ?? []).add, "the change made during the run was never queued").toContain("tally:count-chars");
+    if (now.includes("# count-chars")) ctx.expect.soft(pulseCases(run.view?.pulses ?? []).add, "the change made during the run was never queued").toContain("tally:count-chars");
     await e2e.judge(outcome, run);
     e2e.expectWithinBudget();
   });

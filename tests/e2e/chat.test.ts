@@ -192,6 +192,11 @@ describe("the chat", () => {
     // Stopped and rolled back: nothing of it left in the code, nothing more started in its codebase.
     await sleep(30_000);
     ctx.expect.soft(uncommitted(project.dir, "tally"), "the halted pulse's changes are left in plain_modules/tally").toEqual([]);
+    // And the chat is told so: rolled back, not still on disk.
+    const told = chat.pulseLine(pulse);
+    ctx.expect.soft(told, `the chat was not told pulse ${pulse} ended`).toBeDefined();
+    ctx.expect.soft(told ?? "", "the chat's line for the halted pulse does not say it was rolled back").toMatch(/rolled back/);
+    ctx.expect.soft(told ?? "", "the chat's line for the halted pulse says its changes are still on disk").not.toMatch(/still on disk/);
     const queued = chat.entries().filter((entry) => entry.kind === "job.queued").map((entry) => entry.job);
     ctx.expect.soft(queued, "a pulse started after the one under way was halted").toEqual([pulse]);
 

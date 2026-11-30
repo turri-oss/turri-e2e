@@ -2,7 +2,7 @@
 
 Every scenario the suite runs, one test each, in prose: what it sets up, what it does to turri, and what it checks. A scenario's heading is its test's name, so `npm run e2e -- -t "<a few words of it>"` runs it alone.
 
-Every regeneration in every scenario is also checked against the promises a run keeps however it ends (`src/invariants.ts`, and "What it asserts" in the README). The run report and the exit code agree. The ledger tells each pulse from queued to finished, and holds every model call the report counts, at the same cost. The planner ran on the harness model. Every pulse that landed is a commit, and no pulse that did not land left one. Nothing is left running, nothing outside `plain_modules/` and `.turri/` changed, and the unit tests pass again on what landed. A completed run has no drift left, and its export holds exactly what landed. What a scenario says below comes on top of that. A run in the chat is checked the same way, but judged by the ledger and the drift instead of a run report (see [The chat](#the-chat)).
+Every regeneration in every scenario is also checked against the promises a run keeps however it ends (`src/invariants.ts`, and "What it asserts" in the README). The run report and the exit code agree. A run may end `refused` only where its scenario asks for something turri refuses, and then it started nothing and says why. The ledger tells each pulse from queued to finished, and holds every model call the report counts, at the same cost. The planner ran on the harness model. Every pulse that landed is a commit, and no pulse that did not land left one. Nothing is left running, nothing outside `plain_modules/` and `.turri/` changed, and the unit tests pass again on what landed. A completed run has no drift left, and its export holds exactly what landed. What a scenario says below comes on top of that. A run in the chat is checked the same way, but judged by the ledger and the drift instead of a run report (see [The chat](#the-chat)).
 
 Most scenarios build a fixture first and then change it, so their checks hold whatever the model writes. A happy-path run that does not complete is said beside its test and does not fail it, unless `E2E_STRICT` is set. Where a scenario needs the model to have done something first, it looks, and when the model did not, it says so beside the test rather than failing.
 
@@ -27,7 +27,7 @@ The fixtures are in `fixtures/`:
 
 ### regenerates a small module, and keeps every promise however the run ends
 
-The basic test. It copies the `cli` fixture, runs `turri regenerate tally.plain` and waits for it to end. Then it checks every promise above. It checks nothing of its own, because the promises are the point: a turri that runs a module end to end and keeps its word, whatever the model wrote.
+The basic test. It copies the `cli` fixture, runs `turri regenerate tally.plain` and waits for it to end. Then it checks every promise above, because the promises are the point: a turri that runs a module end to end and keeps its word, whatever the model wrote. One check of its own: the fixture has conformance tests off, so the run must not say conformance tests are "planned once the code is built", though tally's functional specs have scenarios.
 
 ### regenerates a chain of two modules, the one below first
 
@@ -61,9 +61,7 @@ These build tally first, then change its \*\*\*plain as a person would. Each che
 
 ### a renamed func-id is renamed in the records alone, the code untouched
 
-With conformance tests off, `count-words` is renamed `word-count` in the spec and its test plain file, and nothing else changes. A pure rename is no work for an agent. The drift must plan nothing to regenerate and name the rename. The run must record it in the ledger (`loop.renamed`, `func-id count-words -> word-count`), queue no pulse, and leave every file of the code as it was, apart from turri's own records.
-
-**Fails today:** with no tests record, turri's rename check also needs the functional spec to have no scenarios, so this is planned as a delete and an add, and the code is rebuilt. `docs/regenerating.md` promises a rename however conformance is set.
+With conformance tests off, `count-words` is renamed `word-count` in the spec and its test plain file, and nothing else changes. A pure rename is no work for an agent, however conformance is set (`docs/regenerating.md`). The drift must plan nothing to regenerate and name the rename. The run must record it in the ledger (`loop.renamed`, `func-id count-words -> word-count`), start no pulse at all, and leave every file of the code as it was, apart from turri's own records.
 
 ### an added functional spec gets an add pulse, and only it
 
@@ -89,17 +87,17 @@ The definition of `:Tally:` gets a sentence: what goes wrong, it writes to stand
 
 An `***implementation reqs***` section is added with one req: tally depends on nothing but Python's standard library at run time. That is work on the code with no functional spec in it. The drift must have code work to do but name no functional spec in its cases. The run must run at least one pulse, queued with no functional spec.
 
-### a functional spec named by its number to regenerate again is rebuilt, and nothing else
+### a functional spec named by its number is refused, told to name its func-id, and nothing is written or spent
 
-`turri regenerate tally.plain 2` is the command-line way to name a module's second functional spec, as `docs/regenerating.md` gives it. Its pulses must regenerate `tally:count-lines` again and nothing else, as naming it by its id does.
+A functional spec is named `<module>:<func-id>`, never by its number. `turri regenerate tally.plain 2`, as the docs gave it when functional specs were numbered, must be refused: tally's second functional spec is `tally:count-lines`. The run report must say `refused`, with an error that says to name it `tally:count-lines`, and turri must exit 1. Nothing may be written: no file of the project changes, turri's scratch included, and no build folder is made. No model may be called. Every promise of a run holds, as for any other.
 
-**Fails today:** the command line refuses a bare number: "Name the functional spec as tally:2 - a func-id with its module. Nothing was done." `tally:2` is then read as a func-id named `2`. The docs and the command line disagree. The run report also calls the refusal `crashed`, which is for turri crashing, not a usage error.
+**Fails today:** the error says "Name the functional spec as tally:2 - a func-id with its module. Nothing was done." It never names `tally:count-lines`, and `tally:2` would be read as a func-id named `2`, which tally does not have (`funcIdsNamed` in turri-core's `src/regenerate/loop.ts`). The rest holds: `refused`, exit 1, nothing written, nothing spent.
 
 ### a \*\*\*plain change made during a run is regenerated in the same run, once the pulse under way ends
 
-A \*\*\*plain change made while a run is under way. The test starts regenerating tally and waits until a pulse's agents are calling the model. Then it adds `count-chars` to `tally.plain`, as a person in an editor would. A headless run looks at the spec again only when a pulse ends, so the change must be picked up then: the same run queues an add of `tally:count-chars`, and the run completes only once it is built. Above all, the person's edit must still be in `tally.plain` at the end.
+A \*\*\*plain change made while one of an agent's commands runs. First `turri doctor --no-models` says whether an OS sandbox (Seatbelt, bubblewrap) is up under the agents' commands. The test starts regenerating tally and waits until a pulse's agents are calling the model. Then it adds `count-chars` to `tally.plain`, as a person in an editor would. It keeps editing the file every quarter of a second, a blank line more at its end each time, so each edit is a change and none changes the plan. It stops once the ledger shows that an agent's command ran across an edit: a `bash` tool call that started more than 150 ms before it and ended more than 150 ms after. Each edit is written beside the project and renamed into place, so turri never reads half a file.
 
-**Fails today, when the timing hits it:** when the edit lands while an agent's command runs, the audit after that command puts `tally.plain` back as it was, and nobody is told (`audit.putBack` in the ledger). An edit that lands between two commands is kept, and then the scenario passes. The audit leaves alone only the edits the chat makes itself, though the docs name "you in an editor" as a way to change \*\*\*plain. The person's work is lost.
+Behind an OS sandbox the command could not have written `tally.plain`, so the audit after it must leave the edit, and log it as someone else's change (`audit.putBack` with `others`). `tally.plain` must end as the person last left it. A headless run looks at the spec again only when a pulse ends, so the change must be picked up then: the same run queues an add of `tally:count-chars`, and it completes only once that is built. With no sandbox, the audit cannot tell the person's edit from the command's, and puts it back. But it must keep what the file held first in `.turri/put-back/<time>/tally.plain`, and log that it did (`audit.putBack` with `kept`). The test checks that copy holds one of its edits. If the run ends before any command runs across an edit, this is said beside the test, and the edit must still be there at the end.
 
 ### turri regenerate --dry-run plans the work and prints the next pulse's prompt, changing nothing
 
@@ -121,9 +119,7 @@ The chain is built, then `count-words` in `base.plain` is changed. Seen from `ap
 
 ### a codebase built without a module it now requires stops a headless run, and --start-over starts it over
 
-`app` is first built on its own, with no `requires`. Then `requires: base` is added. Its code was not built on base, so it has to start over. The drift must say so, both `readDrift` and `turri drift`. A run with no terminal to ask and no `--start-over` must stop: exit 1, a run report that says `start_over_needed` and says how to start over, and app's codebase untouched. A run with `--start-over` then starts it over, and app's lineage keeps the commits it had.
-
-**Fails today:** neither `turri drift` nor `readDrift` says a start over is needed. Drift plans "adds base:count-words, changes app:count-lines", which `regenerate` refuses until it is started over.
+`app` is first built on its own, with no `requires`. Then `requires: base` is added. Its code was not built on base, so it has to start over. The drift must say so, both ways: `readDrift` gives app's codebase a `startOver` that requires `base`, and `turri drift` says it "has to be regenerated from scratch on base". A run with no terminal to ask and no `--start-over` must stop: exit 1, a run report that says `start_over_needed` and says how to start over, and app's codebase untouched. A run with `--start-over` then starts it over, and app's lineage keeps the commits it had.
 
 ## When things go wrong
 
@@ -149,21 +145,15 @@ The unit testing script sleeps for ten minutes, with `TURRI_COMMAND_TIMEOUT` at 
 
 ### Ctrl-C mid-pulse rolls the pulse back, starts nothing more, and the run ends
 
-Once a pulse's agents are at work, the test sends SIGINT, as Ctrl-C does. The run must end as it would end on its own: the running pulse stopped and rolled back, nothing more started, every promise kept, exit 130, and a report that says `interrupted`. The ledger must say the person stopped the pulse (`stoppedBy: "person"`).
-
-**Fails today:** the ledger records `stoppedBy: "turri"`, though turri's own line says "Halted by you".
+Once a pulse's agents are at work, the test sends SIGINT, as Ctrl-C does. The run must end as it would end on its own: the running pulse stopped and rolled back, nothing more started, every promise kept, exit 130, and a report that says `interrupted`. The ledger must record the pulse as stopped, and say the person stopped it: its `job.finished` has `stoppedBy: "person"`.
 
 ### SIGTERM mid-pulse ends the run at once, its report says so, and the next run finishes
 
-SIGTERM, as a CI job's timeout or a container's stop sends it, mid-pulse. turri leaves at once, stopping what its agents started. Its report must say `interrupted` and name `SIGTERM`. It must still say how the export went, as `--build-dir` exports however a run ends. Nothing may be left running. The same command run again must undo what was left half-written and keep every promise.
-
-**Fails today:** SIGTERM skips the `--build-dir` export, and the report has no `build_dir_export` at all. `docs/headless.md` promises the export "however it ends - done, failed, stopped by a signal".
+SIGTERM, as a CI job's timeout or a container's stop sends it, mid-pulse. turri leaves at once, stopping what its agents started. Its report must say `interrupted` and name `SIGTERM`. It must still have a `build_dir_export`, as `--build-dir` exports the last commit however a run ends (`docs/headless.md`). What it exported must be exactly the last commit's code. If it says nothing was exported, the last commit must hold no code to export. Nothing may be left running. The same command run again must undo what was left half-written and keep every promise.
 
 ### SIGHUP mid-pulse ends the run at once, its report says so, and the next run finishes
 
 The same with SIGHUP, as a terminal that closes sends it. `docs/headless.md` promises the same for both.
-
-**Fails today:** as for SIGTERM, there is no export.
 
 ### a second Ctrl-C leaves at once, and nothing it started is left running
 
@@ -253,9 +243,7 @@ The `duo` fixture: `counter` in Python and `shout` in TypeScript, side by side, 
 
 ### a codebase starts from its base folder, copied in once and recorded, the folder itself untouched
 
-The `based` fixture, whose `base-folder: existing` holds a small Python CLI. Once anything lands, the codebase's last commit must hold the folder's code and `code/.turri-base.json`, the record of what was copied. The folder itself must not change. Built from it, the drift must not report a disagreement. Once a file in `existing/` changes, the drift must say the folder changed since its codebase started from it.
-
-**Fails today:** the export to `--build-dir` carries `.turri-base.json`, one of turri's own files, which an export leaves out.
+The `based` fixture, whose `base-folder: existing` holds a small Python CLI. Once anything lands, the codebase's last commit must hold the folder's code and `code/.turri-base.json`, the record of what was copied. That record is one of turri's own files, so an export to `--build-dir` must leave it out. The folder itself must not change. Built from it, the drift must not report a disagreement. Once a file in `existing/` changes, the drift must say the folder changed since its codebase started from it.
 
 ### a base folder that is not there is said by parse and doctor beforehand, and stops the first pulse before it starts
 
@@ -293,9 +281,7 @@ In debug mode, what a run otherwise cleans up is kept. Each pulse's log must sti
 
 ### a project in a folder below is found from the folder above: its config read, its code built there
 
-The project's \*\*\*plain, config and scripts are moved into `plain/`, and turri is run from the folder above, as `turri regenerate plain/tally.plain`. The project is the nearest folder up from the \*\*\*plain that holds a config. So `plain/config.turri.yaml` must be the config read, the code built in `plain/plain_modules/`, and the ledger kept in `plain/.turri/`, and every promise checked there. The folder turri was run from must be left as it was, holding only `plain/`.
-
-**Fails today:** run from the folder above, turri writes a `.turri/` there, with a ledger file holding the planner's part of the run. The project's own ledger lacks those calls. The planner also runs on the coding model, Haiku, instead of the project's harness model, Sonnet, though the run report says Sonnet. Run in the project, it runs on Sonnet.
+The project's \*\*\*plain, config and scripts are moved into `plain/`, and turri is run from the folder above, as `turri regenerate plain/tally.plain`. The project is the nearest folder up from the \*\*\*plain that holds a config. So `plain/config.turri.yaml` must be the config read, the code built in `plain/plain_modules/`, and the ledger kept in `plain/.turri/`, and every promise checked there. Every model call of the run must be in the project's own ledger, as many as the run report counts. The planner's calls must be there too, made on the harness model. The folder turri was run from must be left as it was, holding only `plain/`: no `.turri/` there.
 
 ## The command line
 
@@ -377,25 +363,19 @@ A launch comes up, and its turri is killed outright. A turri killed outright sto
 
 `tests/e2e/gates.test.ts`
 
-The `gates` fixture is a project with four gated skills of its own, each written to reach one of the gate decisions. turri's own suites check these only by hand ("Trying the gate semantics" in `docs/skills-and-gates.md`). Each runs with `turri cultivate <skill>` on the coding model, with nobody there to accept an escalation. What the harness decided is read from the trace cultivate prints: each step's attempts, each gate's judges and decision. Nothing may be left running.
+The `gates` fixture is a project with four gated skills of its own, each written to reach one of the gate decisions. turri's own suites check these only by hand ("Trying the gate semantics" in `docs/skills-and-gates.md`). Each runs with `turri cultivate <skill> --model <coding model>`, with nobody there to accept an escalation. The model is always given as `provider/id:level`, with a level added if the suite's has none. What the harness decided is read from the trace cultivate prints: each step's attempts, each gate's judges and decision. The gates name no model of their own, so every judge must run on the model given, which its trace line names. Nothing may be left running.
 
 ### retries a step its gate failed, up to max_retries, and the run ends as its last decision says
 
 `e2e-retry`'s rubric asks for a token its first draft cannot know, so its gate fails, and with retries left, retries. Its attempts must be numbered one by one, at most three (`max_retries: 2`), with one gate decision each, all of them `retry` but the last. One judge must be spent per gate that had an artifact. When the last decision is `advance`, cultivate exits 0 and the run completes. Otherwise retries ran out after three attempts, and an escalation with nobody to accept it exits 1.
 
-**Fails today:** given `provider/id:low`, a gate's judge looks the model up with `:low` on it, finds none, and falls back to pi's own default, which on Bedrock is a model that does not exist. The judge's error then ends the run with exit 1, where the docs say a judge with no verdict counts as a fail. Without `:low`, all four gate scenarios pass.
-
 ### with no retries left, a failed gate escalates, and with nobody to accept it the run stops
 
-`e2e-escalate`'s gate always fails, with `max_retries: 0`. It must be attempted once and escalate at the first failure, not retry. With nobody to accept, the run must stop at the gate, and cultivate must exit 1.
-
-**Fails today:** the judge's model, as above.
+`e2e-escalate`'s gate always fails, with `max_retries: 0`. It must be attempted once and escalate at the first failure, not retry, with one judge spent if the step wrote an artifact. With nobody to accept, the run must stop at the gate, and cultivate must exit 1.
 
 ### on_fail: abort ends the run at the first failure
 
-`e2e-abort`'s gate fails, with `on_fail: abort`. There must be one attempt, whatever `max_retries` says, one decision, `abort`, and the run must stop at the gate with exit 1.
-
-**Fails today:** the judge's model, as above.
+`e2e-abort`'s gate fails, with `on_fail: abort`. There must be one attempt, whatever `max_retries` says, one judge if the step wrote an artifact, one decision, `abort`, and the run must stop at the gate with exit 1.
 
 ### a step that wrote no artifact fails its gate without spending a judge
 
@@ -443,7 +423,7 @@ With no terminal, turri cannot reopen itself in `plain/` here. So the test opens
 
 ### /halt stops the pulse under way and rolls it back, nothing more starts, and /regenerate builds the module again
 
-`/halt <id>` is typed once a pulse's agent has changed tally's codebase, so the rollback has something to undo. The pulse must end `stopped`, not landed, and the ledger must say the person stopped it (`stoppedBy: "person"`). It must be rolled back, leaving nothing of it uncommitted in tally's codebase. For 30 seconds after, nothing more may start: a halted codebase waits until it is asked for again. Then `/regenerate tally.plain` must build the module, and every promise must hold. The work loop's halt in the ledger is the person's own here, so it is not taken as a broken promise.
+`/halt <id>` is typed once a pulse's agent has changed tally's codebase, so the rollback has something to undo. The pulse must end `stopped`, not landed, and the ledger must say the person stopped it (`stoppedBy: "person"`). It must be rolled back, leaving nothing of it uncommitted in tally's codebase, and the chat's line for it must say so: rolled back, not "still on disk". For 30 seconds after, nothing more may start: a halted codebase waits until it is asked for again. Then `/regenerate tally.plain` must build the module, and every promise must hold. The work loop's halt in the ledger is the person's own here, so it is not taken as a broken promise.
 
 ### the chat's /regenerate refuses what it cannot regenerate, says why, and starts nothing
 
@@ -487,7 +467,7 @@ The whole suite on 2026-11-30: 72 tests, 6 runs at once, Bedrock's Haiku 5.5 cod
 | `command-line.test.ts` | 6 | $0 | under 1 min |
 | `chat.test.ts`, run on its own | 7 | $2.96 | 22 min |
 
-A scenario that builds tally and changes it costs about $0.03-0.06 and takes 2-4 minutes of turri's time. Capture is the expensive one: each of its three scenarios that capture costs about $0.50, 40% of the suite between them. Ten scenarios spend next to nothing: the command line's, the refusals, and doctor with no credentials. Doctor's model check sends one short request. The gate scenarios cost a cent each today only because the judge bug ends them early. The longest single wait is the port scenario, 13 minutes, most of it the two launches coming up.
+A scenario that builds tally and changes it costs about $0.03-0.06 and takes 2-4 minutes of turri's time. Capture is the expensive one: each of its three scenarios that capture costs about $0.50, 40% of the suite between them. Ten scenarios spend next to nothing: the command line's, the refusals, and doctor with no credentials. Doctor's model check sends one short request. The gate scenarios cost one to three cents each, now that their judges run (2026-11-30). The longest single wait is the port scenario, 13 minutes, most of it the two launches coming up.
 
 The chat scenarios were added after that run, and ran on their own the same day. All 7 passed, for **$2.96**, in about 10 minutes at 6 at once. A chat costs more than a `turri regenerate` of the same work, because the chat's own first turn costs about $0.23 on Sonnet: it writes some 90k tokens of system prompt and tools to the cache. Each chat scenario costs about $0.28, and the two that capture about $0.80 and $1.03. With them, the whole suite of 79 scenarios costs about **$6.65** and takes about half an hour at 6 at once.
 
