@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import { describe, test } from "vitest";
+import { describe, test, type ExpectStatic } from "vitest";
 import { tail } from "../../src/commands.ts";
-import { useE2E } from "../../src/e2e.ts";
-import { expectConformanceTested, expectNothingRunning } from "../../src/invariants.ts";
-import { editFile, removeFile } from "../../src/project.ts";
-import { drift, driftCases, lineage, pulseCases } from "../../src/read.ts";
+import { useE2E, type E2E } from "../../src/e2e.ts";
+import { expectConformanceTested, expectNothingRunning, expectScriptPasses } from "../../src/invariants.ts";
+import { changedFiles, editFile, removeFile, type Project, type Snapshot } from "../../src/project.ts";
+import { drift, driftCases, lineage, moduleDir, pulseCases, uncommitted } from "../../src/read.ts";
 import { built, codeFiles, TALLY } from "./shared.ts";
 
 /**
@@ -13,6 +13,20 @@ import { built, codeFiles, TALLY } from "./shared.ts";
  */
 
 const CONFORMANCE = { "conformance-tests": true } as const;
+
+/**
+ * One agent writes the conformance tests and fixes the code (turri-core #7): where a test shows the code disagrees with
+ * ***plain, a conformance pulse changes the code too. tally's code was built from the ***plain its tests are written
+ * from, so a change to it is said beside the test, for a person to look at - it is not a broken promise. What is
+ * promised of one: it is committed with the tests, and the unit tests still pass on it.
+ */
+async function expectCodeKeptOrFixed(expect: ExpectStatic, e2e: E2E, project: Project, before: Snapshot): Promise<void> {
+  const changed = changedFiles(before, codeFiles(project, "tally"));
+  if (changed.length === 0) return;
+  await e2e.note(`the conformance agent changed tally's code, which its unit tests passed: ${changed.join(", ")}`);
+  expect.soft(uncommitted(project.dir, "tally"), "the conformance agent's code fix was left uncommitted").toEqual([]);
+  await expectScriptPasses(expect, project, "unittests-script", [join(moduleDir(project.dir, "tally"), "code")], "the unit tests of tally, after the conformance agent changed its code", TALLY);
+}
 
 describe("conformance tests", () => {
   test.concurrent("with conformance on, every scenario is carried out by a test labelled with its scenario-id", async (ctx) => {
@@ -24,7 +38,7 @@ describe("conformance tests", () => {
     e2e.expectWithinBudget();
   });
 
-  test.concurrent("a scenario changed, its functional spec not, rewrites the tests and leaves the code alone", async (ctx) => {
+  test.concurrent("a scenario changed, its functional spec not, rewrites the tests and queues no code pulse", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = await built(e2e, { config: CONFORMANCE });
     if (project === undefined) return;
@@ -34,7 +48,7 @@ describe("conformance tests", () => {
 
     const { outcome, runs } = await e2e.regenerateAndCheck(project, ["tally.plain"], TALLY, { before: e2e.snapshot(project) });
     ctx.expect.soft(runs.flatMap((run) => run.report?.pulses.list.map((pulse) => pulse.kind) ?? []), "a scenario changed queued a pulse that is not a conformance pulse").not.toContain("code");
-    ctx.expect.soft(codeFiles(project, "tally"), "a scenario changed, and the code changed").toEqual(code);
+    await expectCodeKeptOrFixed(ctx.expect, e2e, project, code);
     if (outcome === "completed") await expectConformanceTested(ctx.expect, project, TALLY);
     e2e.expectWithinBudget();
   });
@@ -78,14 +92,14 @@ describe("conformance tests", () => {
     e2e.expectWithinBudget();
   });
 
-  test.concurrent("turri conform writes the conformance tests of code built with them off, the code untouched", async (ctx) => {
+  test.concurrent("turri conform writes the conformance tests of code built with them off", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = await built(e2e);
     if (project === undefined) return;
     const code = codeFiles(project, "tally");
     const result = await e2e.turri(project, ["conform", "tally.plain"], { heavy: true, happyPath: true });
     await expectNothingRunning(ctx.expect, project, result.pid);
-    ctx.expect.soft(codeFiles(project, "tally"), "conform changed the code - its tests failed, and a fix went in?").toEqual(code);
+    await expectCodeKeptOrFixed(ctx.expect, e2e, project, code);
     if (result.code === 0) await expectConformanceTested(ctx.expect, project, TALLY);
     else await e2e.note(`turri conform did not pass (exit ${result.code}):\n${tail(result.output, 10)}`);
     e2e.expectWithinBudget();

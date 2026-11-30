@@ -39,7 +39,7 @@ export const settings = {
   harnessModel: text("E2E_HARNESS_MODEL", "amazon-bedrock/global.anthropic.claude-sonnet-5-5:low"),
   /** The agents that write the code - and capture's exploration and analysis tiers, and the gate skills. */
   codingModel: text("E2E_CODING_MODEL", "amazon-bedrock/global.anthropic.claude-haiku-5-5:low"),
-  /** The judge and the test review; turri's own default, the coding model, when unset. */
+  /** turri's `judge-model`: the conformance tests' review and the debugger; turri's own default, the coding model, when unset. */
   judgeModel: optional("E2E_JUDGE_MODEL"),
   /** Whether the code is reviewed once its tests pass - turri's reviewer and arbiter. Off by default: it costs. */
   review: flag("E2E_REVIEW"),

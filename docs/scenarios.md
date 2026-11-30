@@ -195,9 +195,11 @@ Conformance tests are black-box tests of exactly each functional spec's scenario
 
 tally with `conformance-tests: true`. When the run completes, `tests/.turri.json` must be there, and the tests folder must carry the label of every scenario of the fixture's test plain files (`conformance scenario three-words of tally:count-words`). It must also carry each functional spec's file label (`conformance tests of tally:count-words`). The conformance testing script must pass on the code.
 
-### a scenario changed, its functional spec not, rewrites the tests and leaves the code alone
+### a scenario changed, its functional spec not, rewrites the tests and queues no code pulse
 
-Built with conformance on, then one scenario changes: `"one two three"` becomes `"one two three four"`, which prints `4`. That is no code work: the drift must plan nothing for the code, no code pulse may be queued, and every file of the code must stay as it was. The conformance tests are rewritten, and the labels still hold.
+Built with conformance on, then one scenario changes: `"one two three"` becomes `"one two three four"`, which prints `4`. That is no code work: the drift must plan nothing for the code, and no code pulse may be queued. The conformance tests are rewritten, and the labels still hold.
+
+One agent writes the conformance tests and fixes the code (turri-core #7), so a conformance pulse may change the code where a test shows it disagrees with \*\*\*plain. tally's code was built from the same \*\*\*plain, so a change to it is said beside the test, with the files it changed, for a person to look at. It does not fail the test. The code fix must be committed, and the unit tests must still pass on it.
 
 ### a scenario-id renamed is relabelled by turri itself, no test rewritten
 
@@ -207,9 +209,9 @@ The scenario `three-words` is renamed `three-plain-words`, nothing else changed.
 
 The rename that fails with conformance off, here with it on. `count-words` becomes `word-count` in the spec and its test plain file. The drift must plan nothing to regenerate, the ledger must record the rename, no pulse may be queued, the code must be untouched, and the tests' labels must follow.
 
-### turri conform writes the conformance tests of code built with them off, the code untouched
+### turri conform writes the conformance tests of code built with them off
 
-tally built with conformance off, then `turri conform tally.plain`. It writes the conformance tests for what is built and leaves the code exactly as it was. When it passes, the labels and the conformance testing script hold as above. Nothing may be left running.
+tally built with conformance off, then `turri conform tally.plain`. It writes the conformance tests for what is built. When it passes, the labels and the conformance testing script hold as above. Nothing may be left running. A change to the code is said beside the test and checked, as in the scenario above.
 
 ### turri conform --from-scratch writes the tests again, their lineage keeping the old ones
 

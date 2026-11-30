@@ -46,7 +46,7 @@ Everything comes from the environment.
 | --- | --- | --- |
 | `E2E_HARNESS_MODEL` | `amazon-bedrock/global.anthropic.claude-sonnet-5-5:low` | the planner, and capture's writing tier |
 | `E2E_CODING_MODEL` | `amazon-bedrock/global.anthropic.claude-haiku-5-5:low` | the agents that write code, capture's other tiers, the gate skills |
-| `E2E_JUDGE_MODEL` | turri's default, the coding model | the judge and the test review |
+| `E2E_JUDGE_MODEL` | turri's default, the coding model | turri's `judge-model`: the conformance tests' review and the debugger |
 | `E2E_REVIEW` | off | turri's code review once the tests pass (it costs) |
 | `E2E_CONCURRENCY` | 4 | how many runs that call a model go at once, across every test file |
 | `E2E_STRICT` | off | a happy-path run that does not complete fails its test |
