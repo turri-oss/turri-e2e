@@ -1,0 +1,136 @@
+name: e2e
+
+# turri for real: regenerations, captures and launches against a real model, checked against what turri promises rather
+# than the code it writes. Too slow and costly for every push: started by hand after a larger change to turri, on the
+# CLI's and the core's refs to test - the core's released split is not on npm yet, so both run from their checkouts.
+#
+# Model access is this repository's: the Bedrock key in its secrets (AWS_BEARER_TOKEN_BEDROCK), the region and any
+# other models in its variables (AWS_REGION, E2E_HARNESS_MODEL, E2E_CODING_MODEL, E2E_JUDGE_MODEL). Another provider
+# turri takes works the same way - its key as a secret, mapped into the environment below.
+on:
+  workflow_dispatch:
+    inputs:
+      cli-ref:
+        description: turri-oss/turri ref - the CLI
+        default: main
+      core-ref:
+        description: turri-oss/turri-core ref - the core
+        default: main
+      tests:
+        description: Only the tests whose names match this pattern (vitest -t); empty for all
+        default: ""
+      concurrency:
+        description: How many runs that call a model go at once (E2E_CONCURRENCY)
+        default: "4"
+      strict:
+        description: A happy-path run that does not complete fails its test (E2E_STRICT)
+        type: boolean
+        default: false
+      runners:
+        description: Where it runs - Linux (bubblewrap), macOS (Seatbelt), or both
+        type: choice
+        options: [linux, macos, both]
+        default: linux
+      sandbox:
+        description: Give Linux its OS sandbox (bubblewrap). Off, turri runs as in a container without one - doctor says `!`
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # One suite at a time: runs side by side would share the provider's limits.
+  group: e2e
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.runners == 'both' && '["ubuntu-latest","macos-latest"]' || inputs.runners == 'macos' && '["macos-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    env:
+      E2E_CONCURRENCY: ${{ inputs.concurrency }}
+      E2E_STRICT: ${{ inputs.strict && '1' || '' }}
+      E2E_FILTER: ${{ inputs.tests }}
+      E2E_WORK_DIR: ${{ github.workspace }}/e2e-work
+      E2E_RESULTS_DIR: ${{ github.workspace }}/e2e-results
+      E2E_HARNESS_MODEL: ${{ vars.E2E_HARNESS_MODEL }}
+      E2E_CODING_MODEL: ${{ vars.E2E_CODING_MODEL }}
+      E2E_JUDGE_MODEL: ${{ vars.E2E_JUDGE_MODEL }}
+      AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: turri-oss/turri
+          ref: ${{ inputs.cli-ref }}
+          path: _turri/cli
+          persist-credentials: false
+          # A token that reads the turri repositories, when they are private.
+          token: ${{ secrets.TURRI_REPOS_TOKEN || github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: turri-oss/turri-core
+          ref: ${{ inputs.core-ref }}
+          path: _turri/core
+          persist-credentials: false
+          token: ${{ secrets.TURRI_REPOS_TOKEN || github.token }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            _turri/cli/package-lock.json
+            _turri/core/package-lock.json
+
+      # The fixtures' toolchains: Python 3.12 and uv, Node from above. And turri's OS sandbox: Seatbelt on macOS; on Linux
+      # bubblewrap, which needs unprivileged user namespaces - Ubuntu's AppArmor holds them back unless told not to.
+      # turri doctor says which sandbox it got; without one it runs with the command check and the audit alone.
+      - name: Toolchains
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = macOS ]; then brew install python@3.12; fi
+          python3.12 --version
+      - name: The OS sandbox
+        if: runner.os == 'Linux' && inputs.sandbox
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --unshare-user --ro-bind / / true && echo "bubblewrap can make user namespaces"
+
+      - name: turri from its checkouts
+        run: |
+          (cd _turri/core && npm ci)
+          (cd _turri/cli && npm ci && npm run link:core -- ../core)
+          npm ci
+          npm run link -- _turri/cli _turri/core
+
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: The suite
+        run: |
+          if [ -n "$E2E_FILTER" ]; then npm run e2e -- -t "$E2E_FILTER"; else npm run e2e; fi
+
+      # What each test found, and the project folder of each that failed - its logs, run reports, ledger and history.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            e2e-results/
+            e2e-work/
+            !e2e-work/**/.venv/
+            !e2e-work/**/node_modules/
+            !e2e-work/slots/
+          if-no-files-found: ignore
+          retention-days: 14

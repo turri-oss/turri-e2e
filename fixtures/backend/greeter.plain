@@ -1,0 +1,17 @@
+---
+import:
+  - stdlib/backend/python-flask
+description: greeter - a small HTTP service that greets people by name.
+---
+
+***definitions***
+
+- :Greeter: is the HTTP service.
+
+***functional specs***
+
+# health
+`GET /health` on :Greeter: answers `200` with the JSON body `{"status": "ok"}`.
+
+# greet
+`GET /greet?name=<name>` on :Greeter: answers `200` with the JSON body `{"greeting": "Hello, <name>!"}`. Without `name`, or with an empty one, it answers `422` with the code `validation_error`.

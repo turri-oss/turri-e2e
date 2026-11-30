@@ -1,0 +1,18 @@
+---
+import:
+  - stdlib/cli/python-argparse
+description: tally - a command-line tool that counts, built on the code in the base folder, which has its version command.
+---
+
+***definitions***
+
+- :Tally: is the command-line tool `tally`, whose code starts from the base folder: the package `app/`, with `main` in `app/cli.py`.
+
+***implementation reqs***
+
+- :Implementation: keeps the base folder's `tally version` command as it is.
+
+***functional specs***
+
+# count-words
+`tally words <text>` prints how many words `<text>` has - the runs of characters between whitespace - as a number on a line of its own.

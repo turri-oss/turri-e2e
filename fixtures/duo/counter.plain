@@ -1,0 +1,14 @@
+---
+import:
+  - stdlib/cli/python-argparse
+description: counter - a command-line tool that counts the letters of a text.
+---
+
+***definitions***
+
+- :Counter: is the command-line tool `counter`.
+
+***functional specs***
+
+# count-letters
+`counter letters <text>` prints how many letters `<text>` has - the characters that are letters of any alphabet - as a number on a line of its own.

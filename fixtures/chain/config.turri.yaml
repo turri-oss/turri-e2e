@@ -1,0 +1,11 @@
+# A chain of two modules on stdlib/cli/python-argparse: app requires base, and is built on its code. The suite writes
+# the models and review into this file as it copies it.
+module: app.plain
+conformance-tests: false
+mutation-testing: false
+sentinel: false
+launch-after-pulse: false
+parallel-jobs: 2
+testing-scripts-run-on: in-place
+debug: false
+unittests-script: test_scripts/run_unittests_python.sh

@@ -1,0 +1,14 @@
+---
+import:
+  - stdlib/cli/typescript-commander
+description: shout - a command-line tool that shouts a text.
+---
+
+***definitions***
+
+- :Shout: is the command-line tool `shout`.
+
+***functional specs***
+
+# shout-text
+`shout say <text>` prints `<text>` in capitals, followed by `!`, on a line of its own.

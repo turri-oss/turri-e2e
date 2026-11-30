@@ -1,0 +1,2 @@
+# counter's own settings, over config.turri.yaml: its Python unit testing script.
+unittests-script: test_scripts/run_unittests_python.sh

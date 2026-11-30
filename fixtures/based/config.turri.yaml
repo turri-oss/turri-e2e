@@ -1,0 +1,11 @@
+# tally, started from the code already in existing/: the base folder is copied into the codebase once, before its first
+# pulse, and recorded in code/.turri-base.json. The suite writes the models and review into this file as it copies it.
+module: tally.plain
+base-folder: existing
+conformance-tests: false
+mutation-testing: false
+sentinel: false
+launch-after-pulse: false
+testing-scripts-run-on: in-place
+debug: false
+unittests-script: test_scripts/run_unittests_python.sh

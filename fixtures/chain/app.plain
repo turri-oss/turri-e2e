@@ -1,0 +1,12 @@
+---
+import:
+  - stdlib/cli/python-argparse
+requires:
+  - base
+description: tally - counting the lines of a file too, built on its base.
+---
+
+***functional specs***
+
+# count-lines
+`tally lines <file>` prints how many lines the file `<file>` has, as a number on a line of its own; a last line with no newline at its end counts too. When there is no file `<file>`, :Tally: fails with the message `no such file: <file>`.

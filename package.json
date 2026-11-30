@@ -1,0 +1,21 @@
+{
+  "name": "turri-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end tests for turri: real regenerations, captures and launches against a real model, checked against what turri promises rather than the code it writes.",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "link": "node scripts/link-turri.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project self",
+    "e2e": "vitest run --project e2e"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.0.1"
+  }
+}

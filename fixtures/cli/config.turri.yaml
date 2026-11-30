@@ -1,0 +1,12 @@
+# tally: one module on stdlib/cli/python-argparse. The suite writes the models - harness-model, coding-model,
+# judge-model - and review into this file as it copies it, and turns conformance tests on for the test that needs them.
+module: tally.plain
+conformance-tests: false
+mutation-testing: false
+sentinel: false
+launch-after-pulse: false
+parallel-jobs: 2
+testing-scripts-run-on: in-place
+debug: false
+unittests-script: test_scripts/run_unittests_python.sh
+conformance-tests-script: test_scripts/run_conformance_tests_python.sh

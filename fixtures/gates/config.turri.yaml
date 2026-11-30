@@ -1,0 +1,5 @@
+# A project whose own skills, in .turri/skills/, each exercise one part of cultivate's gates: the retry loop, escalation,
+# abort and the no-artifact rejection. The suite writes the models into this file as it copies it.
+sentinel: false
+launch-after-pulse: false
+debug: false

@@ -1,0 +1,12 @@
+---
+module: tally
+func_id: count-words
+---
+
+***conformance tests***
+
+# three-words
+`tally words "one two three"` prints `3`.
+
+# extra-whitespace
+`tally words "  one   two  "` prints `2`.

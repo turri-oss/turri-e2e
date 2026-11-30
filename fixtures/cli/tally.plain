@@ -1,0 +1,18 @@
+---
+import:
+  - stdlib/cli/python-argparse
+  - stdlib/cli/conformance/python-argparse
+description: tally - a command-line tool that counts the words of a text and the lines of a file.
+---
+
+***definitions***
+
+- :Tally: is the command-line tool `tally`.
+
+***functional specs***
+
+# count-words
+`tally words <text>` prints how many words `<text>` has - the runs of characters between whitespace - as a number on a line of its own.
+
+# count-lines
+`tally lines <file>` prints how many lines the file `<file>` has, as a number on a line of its own; a last line with no newline at its end counts too. When there is no file `<file>`, :Tally: fails with the message `no such file: <file>`.

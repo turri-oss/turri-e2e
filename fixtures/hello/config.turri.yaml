@@ -1,0 +1,10 @@
+# hello: one functional spec whose output is exact - a near-deterministic check that the code regenerated runs. The
+# suite writes the models and review into this file as it copies it.
+module: hello.plain
+conformance-tests: false
+mutation-testing: false
+sentinel: false
+launch-after-pulse: false
+testing-scripts-run-on: in-place
+debug: false
+unittests-script: test_scripts/run_unittests_python.sh

@@ -1,0 +1,14 @@
+---
+import:
+  - stdlib/cli/python-argparse
+description: hello - a command-line tool that says hello.
+---
+
+***definitions***
+
+- :Hello: is the command-line tool `hello`.
+
+***functional specs***
+
+# say-hello
+Run with no arguments, :Hello: prints exactly `hello` and a newline to standard output, nothing else, and exits 0.

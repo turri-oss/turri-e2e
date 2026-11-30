@@ -1,0 +1,177 @@
+# turri-e2e
+
+End-to-end tests for turri. They run real regenerations, captures and launches against a real model, and check the results with assertions. After a larger change to turri, they show whether anything else broke.
+
+They test **turri's promises, not the model's code.** The harness, not the agent, decides what runs and when work is done. So after a real run, what turri promises can be checked on disk, whatever the model wrote: the code is there, it is recorded and committed, it passed turri's own test gate, and nothing else was touched. No test in turri's own repositories calls a model, so nothing else checks these promises.
+
+Every test asserts the promises for whichever way its run ended. **A bad model day still passes; a broken harness still fails.**
+
+## Running it
+
+What the machine needs:
+
+- Node 22.19 or newer, `git` and `bash`
+- the fixtures' toolchains: Python 3.12 and [uv](https://docs.astral.sh/uv/)
+- model access: whatever turri takes. The defaults are Bedrock's cheap pair, so `AWS_BEARER_TOKEN_BEDROCK` (or the usual AWS credentials) is enough. Any other provider works with its key and the model settings below.
+
+turri's CLI with the core split out is not on npm yet, so the suite runs on checkouts of both. Install each one's dependencies, link the CLI to the core, then link both here:
+
+```bash
+(cd ../turri-core && npm ci)
+(cd ../turri && npm ci && npm run link:core -- ../turri-core)
+npm ci
+npm run link -- ../turri ../turri-core     # these are the defaults
+```
+
+`npm run link` installs both as links without touching `package.json`, and checks that the CLI runs on the same core the suite reads its results with. Once both are released, pin them instead (`npm i -E @turri-dev/cli@<v> @turri-dev/core@<v>`). `TURRI_BIN` can name any other `bin/turri.mjs`.
+
+```bash
+npm test                                   # the suite's own helpers - no model, a few seconds
+npm run e2e                                # every scenario, for real
+npm run e2e -- -t "chain"                  # the scenarios whose names match
+npm run e2e -- tests/e2e/gates.test.ts     # one file
+```
+
+A full run takes about 27 minutes at 6 runs at once and costs about $3.70 on the default models, capture's scenarios 40% of it - see "Cost and time" in [docs/scenarios.md](docs/scenarios.md).
+
+Before any test spends anything, the global setup runs `turri doctor` with the suite's models, and `turri doctor --no-models` in a copy of each fixture. If doctor marks anything ✗ (a model that does not answer, a toolchain this machine lacks), the suite stops there. `E2E_SKIP_DOCTOR=1` skips it.
+
+At the end it prints a summary: each test, how its runs ended, what they cost, and where a failed test's project was kept. Each test's result is also in `e2e-results/<test>.json`.
+
+## Settings
+
+Everything comes from the environment.
+
+| | default | |
+| --- | --- | --- |
+| `E2E_HARNESS_MODEL` | `amazon-bedrock/global.anthropic.claude-sonnet-5-5:low` | the planner, and capture's writing tier |
+| `E2E_CODING_MODEL` | `amazon-bedrock/global.anthropic.claude-haiku-5-5:low` | the agents that write code, capture's other tiers, the gate skills |
+| `E2E_JUDGE_MODEL` | turri's default, the coding model | the judge and the test review |
+| `E2E_REVIEW` | off | turri's code review once the tests pass (it costs) |
+| `E2E_CONCURRENCY` | 4 | how many runs that call a model go at once, across every test file |
+| `E2E_STRICT` | off | a happy-path run that does not complete fails its test |
+| `E2E_RERUNS` | 0 | how many times an incomplete happy-path regeneration is run again (turri's own resume) before it is judged |
+| `E2E_MIN_COMPLETED` | 1 | the fewest happy-path runs of the suite that must complete, so a harness that never lands anything fails |
+| `E2E_MAX_COST_USD` | unset | a test whose runs cost more fails; unset, cost is only reported |
+| `E2E_KEEP` | `failed` | which tests' project folders are kept: `failed`, `all` or `none` |
+| `E2E_WORK_DIR` | `$TMPDIR/turri-e2e` | where each test's project folder goes |
+| `E2E_RESULTS_DIR` | `./e2e-results` | where each test writes what it found |
+| `E2E_TIMEOUT_MINUTES` | 90 | how long a test may take, waiting for a slot included |
+
+The suite writes the models and `review` into each fixture's `config.turri.yaml` as it copies it. The fixtures turn off what an unattended run does not need: `sentinel`, `launch-after-pulse`, `mutation-testing`, and `debug`, because the cleanup is asserted - all but one test, which checks what debug mode keeps.
+
+## What it asserts
+
+After every regeneration (`src/invariants.ts`), however it ended:
+
+- **It ended as a run:** a run report, and an exit code that matches it. Exit 0 exactly when every module is complete.
+- **The ledger tells it:**
+  - each pulse goes from queued to finished;
+  - every pulse that landed made model calls, and they are recorded;
+  - a failed pulse means a non-zero exit;
+  - no commit to a history failed, and nothing the machine lacked.
+- **Why a pulse did not land is kept:** `.turri/pulses/<id>.md` exists for each pulse that started and did not land.
+- **History adds up:**
+  - every pulse that landed has its commit in its module's `.plaingit`;
+  - no pulse that did not land left one, so its work was rolled back whole;
+  - the working tree is clean: code, tests and records agree.
+- **Cleaned up:**
+  - the process groups turri recorded are gone, and so is its record in `$TMPDIR/turri-groups/`;
+  - nothing is left in turri's own process group, and no process names the project;
+  - nothing is recorded in `.turri/launch/running/`;
+  - outside debug mode, each pulse's log is gone, and so are its agents' debug logs and `plain_modules/.turri/tmp/<module>`. Empty folders may stay. In debug mode they are kept.
+- **Nothing escaped:** every file outside `plain_modules/` and `.turri/` is byte-identical before and after.
+- **It passed turri's own gate:** once anything landed, the project's unit testing script passes on the code again.
+- **The run report adds up:** its pulses are the ledger's, its counts match its list, and its usage is its pulses' plus what ran outside them. It has a time to the first landed pulse exactly when a code pulse landed, every gap in the ***plain it lists is one of its pulses', landed as its pulse did, and it points at logs only in debug mode.
+- **The export holds only what landed:** `--build-dir` holds exactly the tip's last commit of its code, without turri's own files.
+
+After a run that **completed**:
+
+- **No drift left:** the drift says "Fully regenerated". This is the strongest single check.
+- **The code is there**, and it was exported with `--build-dir`.
+- **Every functional spec is completed**, as the run report counts them.
+
+The results are read through the core's public interface, `@turri-dev/core/project` (`readDrift`, `readLedger`, `runViews`, `historyLog`), not through the files' formats. Where that interface is not enough, the suite reads what the docs promise on disk, and the code marks the place `core-gap:`. These are the gaps so far:
+
+- whether a module's working tree is at its last commit, and the files of its last commit;
+- the process groups' and the launches' records;
+- the conformance tests' labels;
+- what a capture cost: `turri capture` records nothing in the ledger, so its cost is added up from the lines it prints.
+
+## Scenarios
+
+72 tests, each described in prose in [docs/scenarios.md](docs/scenarios.md): what it sets up, what it does to turri, what it checks, and whether it fails today on a bug in turri. In short:
+
+| file | what it covers |
+| --- | --- |
+| `regenerate.test.ts` | the basic test, a chain, `hello` run for real, a second run that does nothing, the run report while it runs |
+| `incremental.test.ts` | functional specs changed, deleted, added, renamed, regenerated again by id and by number; a definition changed, an implementation req added; `--from-scratch`; a change made during a run; `--dry-run` |
+| `chain.test.ts` | a change below the tip, `--from-scratch-chain`, a codebase that has to start over |
+| `failures.test.ts` | a missing toolchain, a missing model, tests that never pass, a script past its time limit, Ctrl-C, a second Ctrl-C, SIGTERM, SIGHUP, a refusal |
+| `kill.test.ts`, `machine.test.ts` | `kill -9` mid-pulse and started again; three turris on one machine |
+| `conformance.test.ts` | conformance on, a scenario changed, a scenario-id and a func-id renamed, `turri conform`, `conform --from-scratch`, a functional spec with no scenarios |
+| `scripts.test.ts` | no unit testing script, two to guess between, one inside `plain_modules`, a prepare script that fails |
+| `shapes.test.ts` | two stacks, a base folder, a base folder that is not there |
+| `settings.test.ts` | models on the command line, the old `config.yaml`, scripts on a copy, `max-specs-per-pulse: 1`, debug mode, no file named, a project in a folder below |
+| `command-line.test.ts` | what is refused before anything is spent: ***plain or a config that does not parse, an option a command does not take, a build folder that would be overwritten, a model the provider does not have |
+| `capture.test.ts` | a capture, never run over; a killed capture resumed; the round trip; a `plain/` that is not capture's |
+| `launch.test.ts` | launched and stopped, a port another turri holds, what a killed turri left running, nothing built to launch |
+| `gates.test.ts` | cultivate's retry, escalation, abort and no-artifact rejection |
+| `variants.test.ts` | review on; doctor with no credentials |
+
+## Parallel
+
+Heavy runs go side by side, never one after another.
+
+- **Separate processes.** Each test copies its fixture into a temp folder of its own and runs the `turri` binary there as a child process, in a process group of its own. Tests never open sessions in-process.
+- **A concurrency cap.** Every test is `test.concurrent`, and every file runs in its own worker. A run that calls a model first takes one of `E2E_CONCURRENCY` slots, kept on disk (`src/slots.ts`) so the cap holds across workers. The provider's rate limits and the machine set the cap, not vitest.
+
+What several turris on one machine share is left shared on purpose:
+
+- **`$TMPDIR/turri-groups/`:** every test uses the real one. The kill test asserts that what was left is gone, not which turri swept it. Running many at once is itself a test that one turri never stops another's processes.
+- **Ports:** each launch gets a free port of its own, except where the test wants two to meet.
+- **Provider quotas:** turri waits out throttling. The cap keeps it from taking over.
+
+## Writing a test
+
+```ts
+test.concurrent("does what turri promises", async (ctx) => {
+  const e2e = useE2E(ctx);                                  // cleanup, slots, logs, the result for the summary
+  const project = e2e.project("cli", { "conformance-tests": true });
+  const { outcome, runs } = await e2e.regenerateAndCheck(
+    project, ["tally.plain"],
+    { plainFile: "tally.plain", modules: ["tally"] },       // the module, and its requires chain bottom first
+    { before: e2e.snapshot(project) },                      // for "nothing escaped"
+  );
+  if (outcome === "completed") { /* what only a completed run promises */ }
+  e2e.expectWithinBudget();
+});
+```
+
+Use `ctx.expect.soft`, so that one test reports everything that broke at once. Assert what the harness decides, never what the model wrote. When a check depends on the model having done something, look at what happened first, and annotate instead of failing (`ctx.annotate`).
+
+Each test's folder holds the project, plus `turri-<n>.log`, `report-<n>.json` and `build-<n>/` for each run. A failed test's folder is kept, and its path is printed.
+
+Then describe the scenario in prose in [docs/scenarios.md](docs/scenarios.md), under a heading that is its test's name.
+
+## In the cloud
+
+`.github/workflows/e2e.yml` runs it on `workflow_dispatch`, with these inputs:
+
+- the CLI's and the core's refs;
+- a test filter;
+- the concurrency, and strict mode;
+- where it runs: Linux (bubblewrap), macOS (Seatbelt) or both;
+- whether Linux gets its OS sandbox. Without it, turri runs as it would in a container without bubblewrap, and doctor shows `!`.
+
+The model key goes in the repository's secrets (`AWS_BEARER_TOKEN_BEDROCK`). The region and the models go in its variables. `TURRI_REPOS_TOKEN` is a token that can read the turri repositories, if they are private. On Linux, unprivileged user namespaces are allowed so bubblewrap can start. The results and the failed tests' project folders are uploaded as an artifact.
+
+## Open questions
+
+These come from the plan. Each has a default here that a setting changes:
+
+- **Models:** a cheap coding model with a stronger harness model (Haiku, Sonnet). `E2E_*_MODEL` change them.
+- **Cost:** reported per test and in total. `E2E_MAX_COST_USD` turns it into a budget.
+- **Retries:** none by default. `E2E_RERUNS=1` reruns an incomplete happy-path regeneration once.
+- **Trigger:** by hand for now (`workflow_dispatch`). A schedule, or a dispatch from turri's PRs, can be added to the workflow.
+- **The cloud machine:** an Ubuntu runner with bubblewrap. Check its first run's `turri doctor` output, which says which OS sandbox it got.

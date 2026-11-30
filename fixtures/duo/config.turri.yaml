@@ -1,0 +1,9 @@
+# Two modules on two stacks, each with its own config file naming its own testing script: counter in Python
+# (config.turri.counter.yaml), shout in TypeScript (config.turri.shout.yaml). The suite writes the models and review
+# into this file as it copies it.
+conformance-tests: false
+mutation-testing: false
+sentinel: false
+launch-after-pulse: false
+testing-scripts-run-on: in-place
+debug: false

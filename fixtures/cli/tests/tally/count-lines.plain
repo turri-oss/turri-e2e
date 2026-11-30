@@ -1,0 +1,12 @@
+---
+module: tally
+func_id: count-lines
+---
+
+***conformance tests***
+
+# two-lines
+For a file holding the two lines `a` and `b`, each ending in a newline, `tally lines <file>` prints `2`.
+
+# missing-file
+`tally lines nowhere.txt`, with no file `nowhere.txt`, exits 1 and writes a line starting with `Error: ` to standard error.
