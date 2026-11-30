@@ -72,7 +72,7 @@ describe("failures on purpose", () => {
     let exited = false;
     void under.running.done.then(() => (exited = true));
     if (!(await pulseUnderWay(e2e, project, under.running.pid, () => exited))) {
-      await ctx.annotate("the run ended before a pulse was under way: nothing to stop", "notice");
+      await e2e.note("the run ended before a pulse was under way: nothing to stop");
       return;
     }
     under.running.signal("SIGINT");
@@ -97,7 +97,7 @@ describe("failures on purpose", () => {
       let exited = false;
       void under.running.done.then(() => (exited = true));
       if (!(await pulseUnderWay(e2e, project, under.running.pid, () => exited))) {
-        await ctx.annotate("the run ended before a pulse was under way: nothing to stop", "notice");
+        await e2e.note("the run ended before a pulse was under way: nothing to stop");
         return;
       }
       under.running.signal(signal);
@@ -127,12 +127,12 @@ describe("failures on purpose", () => {
     let exited = false;
     void under.running.done.then(() => (exited = true));
     if (!(await pulseUnderWay(e2e, project, under.running.pid, () => exited))) {
-      await ctx.annotate("the run ended before a pulse was under way: nothing to stop", "notice");
+      await e2e.note("the run ended before a pulse was under way: nothing to stop");
       return;
     }
     under.running.signal("SIGINT");
     await sleep(500);
-    if (exited) await ctx.annotate("the first Ctrl-C had stopped the run before the second came: the second was not needed", "notice");
+    if (exited) await e2e.note("the first Ctrl-C had stopped the run before the second came: the second was not needed");
     const secondAt = Date.now();
     under.running.signal("SIGINT");
     const stopped = await under.ended;

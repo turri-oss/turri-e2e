@@ -42,7 +42,7 @@ describe("several turris on one machine", () => {
     const doomedRun = await e2e.startRegenerate(doomed, ["tally.plain"], { happyPath: false });
     const both = (await underWay(e2e, steady, steadyRun)) && (await underWay(e2e, doomed, doomedRun));
     if (!both) {
-      await ctx.annotate("a run ended before both were under way: nothing to kill beside the other", "notice");
+      await e2e.note("a run ended before both were under way: nothing to kill beside the other");
       doomedRun.running.killGroup();
       await Promise.all([steadyRun.ended, doomedRun.ended]);
       return;

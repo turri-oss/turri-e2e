@@ -100,7 +100,7 @@ describe("cultivate's gates", () => {
     const { result, trace } = await cultivate(e2e, project, "e2e-no-artifact");
     const why = `\n${tail(result.output, 40)}`;
     if (trace.wroteArtifact) {
-      await ctx.annotate("the model wrote an artifact though told not to: the no-artifact rejection was not reached", "notice");
+      await e2e.note("the model wrote an artifact though told not to: the no-artifact rejection was not reached");
     } else {
       ctx.expect.soft(trace.noArtifact, `the gate did not fail for want of an artifact${why}`).toBe(1);
       ctx.expect.soft(trace.judges, `a judge was spent on no artifact${why}`).toBe(0);

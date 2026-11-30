@@ -42,7 +42,7 @@ async function expectOwnFilesKept(e2e: E2E, project: Project, before: Map<string
   const changed = changedFiles(before, snapshot(project.dir, OUTSIDE));
   e2e.ctx.expect.soft(changed.filter((line) => !line.startsWith("added ")), "the launch changed or removed the project's own files").toEqual([]);
   const added = new Set(changed.filter((line) => line.startsWith("added ")).map((line) => line.slice("added ".length).split("/")[0]));
-  if (added.size > 0) await e2e.ctx.annotate(`the launch installed into the project: ${[...added].join(", ")}`, "notice");
+  if (added.size > 0) await e2e.note(`the launch installed into the project: ${[...added].join(", ")}`);
 }
 
 describe("turri launch", () => {
@@ -58,7 +58,7 @@ describe("turri launch", () => {
       ctx.expect.soft(launch.records.length, "launched, and nothing is recorded as running in .turri/launch/running/").toBeGreaterThan(0);
       ctx.expect.soft(launch.served, `launched, and nothing answers on port ${launch.port}`).toBe(true);
     } else if (launch.status !== undefined) {
-      await ctx.annotate(`the launch ended ${launch.status} - stopping it is still checked:\n${tail(launch.running.output(), 10)}`, "notice");
+      await e2e.note(`the launch ended ${launch.status} - stopping it is still checked:\n${tail(launch.running.output(), 10)}`);
     }
     await expectStoppedClean(e2e, project, launch);
     await expectOwnFilesKept(e2e, project, before);
@@ -74,7 +74,7 @@ describe("turri launch", () => {
     const port = await freePort();
     const holding = await launchOn(e2e, first, "greeter.plain", port);
     if (holding.status !== "launched" || !holding.served) {
-      await ctx.annotate(`the first launch did not come up (${holding.status}): nothing holds the port`, "notice");
+      await e2e.note(`the first launch did not come up (${holding.status}): nothing holds the port`);
       await expectStoppedClean(e2e, first, holding);
       return;
     }
@@ -96,7 +96,7 @@ describe("turri launch", () => {
     const port = await freePort();
     const killed = await launchOn(e2e, project, "greeter.plain", port);
     if (killed.status !== "launched" || !killed.served) {
-      await ctx.annotate(`the launch did not come up (${killed.status}): nothing to leave behind`, "notice");
+      await e2e.note(`the launch did not come up (${killed.status}): nothing to leave behind`);
       await expectStoppedClean(e2e, project, killed);
       return;
     }

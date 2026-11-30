@@ -78,6 +78,6 @@ describe("the testing scripts", () => {
     const conformance = (run.report?.pulses.list ?? []).filter((pulse) => pulse.kind === "conformance");
     ctx.expect.soft(conformance.filter((pulse) => pulse.landed).map((pulse) => pulse.id), "a conformance pulse landed without its tests ever running").toEqual([]);
     if (conformance.length > 0) ctx.expect.soft(scripts, "a conformance pulse ran, and the prepare script never did").toContain("prepare_environment.sh");
-    else await ctx.annotate("no conformance pulse ran - the code did not land first: the prepare script was never reached", "notice");
+    else await e2e.note("no conformance pulse ran - the code did not land first: the prepare script was never reached");
   });
 });

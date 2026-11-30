@@ -11,7 +11,7 @@ Every test asserts the promises for whichever way its run ended. **A bad model d
 What the machine needs:
 
 - Node 22.19 or newer, `git` and `bash`
-- the fixtures' toolchains: Python 3.12 and [uv](https://docs.astral.sh/uv/)
+- the fixtures' toolchains: Python 3.12 and [uv](https://docs.astral.sh/uv/). The terminal scenario's pseudo-terminal, `scripts/terminal.py`, runs on the same `python3`.
 - model access: whatever turri takes. The defaults are Bedrock's cheap pair, so `AWS_BEARER_TOKEN_BEDROCK` (or the usual AWS credentials) is enough. Any other provider works with its key and the model settings below.
 
 turri's CLI with the core split out is not on npm yet, so the suite runs on checkouts of both. Install each one's dependencies, link the CLI to the core, then link both here:
@@ -32,7 +32,7 @@ npm run e2e -- -t "chain"                  # the scenarios whose names match
 npm run e2e -- tests/e2e/gates.test.ts     # one file
 ```
 
-A full run takes about 27 minutes at 6 runs at once and costs about $3.70 on the default models, capture's scenarios 40% of it - see "Cost and time" in [docs/scenarios.md](docs/scenarios.md).
+A full run takes about half an hour at 6 runs at once and costs about $6.65 on the default models: the 72 command-line scenarios about $3.70, capture's 40% of that, and the 7 chat scenarios about $2.95 - see "Cost and time" in [docs/scenarios.md](docs/scenarios.md).
 
 Before any test spends anything, the global setup runs `turri doctor` with the suite's models, and `turri doctor --no-models` in a copy of each fixture. If doctor marks anything ✗ (a model that does not answer, a toolchain this machine lacks), the suite stops there. `E2E_SKIP_DOCTOR=1` skips it.
 
@@ -91,16 +91,19 @@ After a run that **completed**:
 - **The code is there**, and it was exported with `--build-dir`.
 - **Every functional spec is completed**, as the run report counts them.
 
+**In the chat** - turri's conversation, driven over pi's rpc mode (`src/chat.ts`) or in a terminal of its own (`src/terminal.ts`, on `scripts/terminal.py`) - a run writes no report and exports nothing, and the chat exits 0 when it is left, however its work went. So its run is judged by the ledger and the drift: every check above but the run report's, the export's and the exit code's. On top of that, each pulse's end must have been told to the chat.
+
 The results are read through the core's public interface, `@turri-dev/core/project` (`readDrift`, `readLedger`, `runViews`, `historyLog`), not through the files' formats. Where that interface is not enough, the suite reads what the docs promise on disk, and the code marks the place `core-gap:`. These are the gaps so far:
 
 - whether a module's working tree is at its last commit, and the files of its last commit;
 - the process groups' and the launches' records;
 - the conformance tests' labels;
-- what a capture cost: `turri capture` records nothing in the ledger, so its cost is added up from the lines it prints.
+- what a capture cost: `turri capture` records nothing in the ledger, so its cost is added up from the lines it prints;
+- what the chat's own turns cost: they are not in the ledger either, so they are priced from the chat's replies, or from pi's saved conversations in the terminal.
 
 ## Scenarios
 
-72 tests, each described in prose in [docs/scenarios.md](docs/scenarios.md): what it sets up, what it does to turri, what it checks, and whether it fails today on a bug in turri. In short:
+79 tests, each described in prose in [docs/scenarios.md](docs/scenarios.md): what it sets up, what it does to turri, what it checks, and whether it fails today on a bug in turri. In short:
 
 | file | what it covers |
 | --- | --- |
@@ -118,6 +121,7 @@ The results are read through the core's public interface, `@turri-dev/core/proje
 | `launch.test.ts` | launched and stopped, a port another turri holds, what a killed turri left running, nothing built to launch |
 | `gates.test.ts` | cultivate's retry, escalation, abort and no-artifact rejection |
 | `variants.test.ts` | review on; doctor with no credentials |
+| `chat.test.ts` | the chat over pi's rpc mode: `/regenerate`, asked in words, `/capture` then `/regenerate` in the captured project, left mid-pulse, `/halt`, refusals; and `turri` in a terminal: `/capture`, reopened in `plain/`, `/regenerate` |
 
 ## Parallel
 
@@ -151,6 +155,8 @@ test.concurrent("does what turri promises", async (ctx) => {
 Use `ctx.expect.soft`, so that one test reports everything that broke at once. Assert what the harness decides, never what the model wrote. When a check depends on the model having done something, look at what happened first, and annotate instead of failing (`ctx.annotate`).
 
 Each test's folder holds the project, plus `turri-<n>.log`, `report-<n>.json` and `build-<n>/` for each run. A failed test's folder is kept, and its path is printed.
+
+The chat is `e2e.chat(project)`: `chat.prompt("/regenerate tally.plain")` types into it, `chat.workDone(...)` waits for its pulses to end and the chat to fall quiet, and `e2e.endChat(chat, { chain })` leaves it and gives back its run, for `expectPromisesKept` as any other. `chat.answer` says how the test answers what the chat asks. Its folder then holds `chat-<n>.log`, a transcript a person reads, and `chat-<n>.jsonl`, every event. `e2e.terminal(project)` is `turri` in a terminal: `terminal.type(...)`, `terminal.shows(/.../)`, and each chat session's run read from its folder's ledger (`terminal.session(dir)`); its transcript is `terminal-<n>.log`.
 
 Then describe the scenario in prose in [docs/scenarios.md](docs/scenarios.md), under a heading that is its test's name.
 

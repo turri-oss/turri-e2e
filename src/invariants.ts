@@ -41,6 +41,8 @@ export interface Promises {
     environmentError?: "required" | "allowed";
     /** The run was stopped with Ctrl-C: its report may say interrupted. */
     interrupted?: boolean;
+    /** The person halted the module's work with /halt: the ledger says its work loop halted, and that is no broken promise. */
+    halted?: boolean;
   };
 }
 
@@ -75,16 +77,23 @@ function modelCalls(entries: LedgerEntry[], job?: string): number {
 export async function expectPromisesKept(expect: ExpectStatic, project: Project, run: RegenerateRun, chain: Chain, promises: Promises): Promise<Outcome> {
   const soft = expect.soft;
   const report = run.report;
-  const status = report?.outcome.status;
+  const chat = run.chat;
+  // A chat writes no run report: what it did is judged by the ledger, and it is done when the chain is fully regenerated.
+  const status = chat !== undefined ? (regenerated(drift(project.dir, chain.plainFile)) ? "completed" : "incomplete") : report?.outcome.status;
   const tip = chain.modules.at(-1)!;
-  const why = `\n(turri's output ends:\n${tail(run.result.output, 25)})`;
+  const why = chat !== undefined ? `\n(the chat's transcript: ${chat.transcript})` : `\n(turri's output ends:\n${tail(run.result.output, 25)})`;
 
-  // The run ended as a run: its report, and an exit code that says the same.
-  soft(report, `turri wrote no run report at ${run.reportFile}${why}`).toBeDefined();
   soft(run.result.signal, `turri was ended by ${run.result.signal}${why}`).toBeNull();
-  soft(["completed", "incomplete", "failed", ...(promises.expect?.interrupted === true ? ["interrupted"] : [])], `the run ended ${status}: ${report?.outcome.error ?? ""}${why}`).toContain(status);
-  soft(run.result.code, "turri's exit code is the one its run report gives").toBe(report?.outcome.exit_code);
-  soft(run.result.code === 0, `turri exits 0 exactly when every module is complete - it exited ${run.result.code}, the run ${status}`).toBe(status === "completed");
+  if (chat !== undefined) {
+    // A chat left is turri quitting, however its work went.
+    soft(run.result.code, `the chat, left, exited ${run.result.code}${why}`).toBe(0);
+  } else {
+    // The run ended as a run: its report, and an exit code that says the same.
+    soft(report, `turri wrote no run report at ${run.reportFile}${why}`).toBeDefined();
+    soft(["completed", "incomplete", "failed", ...(promises.expect?.interrupted === true ? ["interrupted"] : [])], `the run ended ${status}: ${report?.outcome.error ?? ""}${why}`).toContain(status);
+    soft(run.result.code, "turri's exit code is the one its run report gives").toBe(report?.outcome.exit_code);
+    soft(run.result.code === 0, `turri exits 0 exactly when every module is complete - it exited ${run.result.code}, the run ${status}`).toBe(status === "completed");
+  }
 
   // The ledger tells it - every run that did anything: one with nothing to do, no pulse and no model call, writes no
   // ledger file, as its file is made at its first event.
@@ -103,8 +112,12 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
     ).toBeCloseTo(report.usage.total.cost_usd, 4);
   }
   // The planner runs on the harness model, as the run report says it was given - unless the config gives it its own.
-  const planner = report?.models?.observed?.planner ?? [];
-  const harness = report?.models?.harness?.model;
+  // A chat's run has no report to say which models it was given: its config does.
+  const planner =
+    chat !== undefined
+      ? [...new Set(run.entries.flatMap((entry) => (entry.kind === "model.call" && entry.agent?.role === "planner" && entry.agent.model !== undefined ? [entry.agent.model] : [])))]
+      : (report?.models?.observed?.planner ?? []);
+  const harness = chat !== undefined ? configValue(project, "harness-model")?.replace(/:[a-z]+$/, "") : report?.models?.harness?.model;
   if (harness !== undefined && harness !== null && !/^\s+planner:/m.test(configText(project))) {
     soft(planner.map((model) => model.replace(/:[a-z]+$/, "")), `the planner ran on another model than the harness model, ${harness}`).toEqual(planner.map(() => harness));
   }
@@ -128,12 +141,12 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
     }
   }
   if (pulses.some((pulse) => pulse.started !== undefined)) soft(modelCalls(run.entries), "pulses started, and the ledger recorded no model call").toBeGreaterThan(0);
-  if (failed > 0) soft(run.result.code, `${failed} pulse${failed === 1 ? "" : "s"} failed, and turri exited 0`).not.toBe(0);
+  if (failed > 0 && chat === undefined) soft(run.result.code, `${failed} pulse${failed === 1 ? "" : "s"} failed, and turri exited 0`).not.toBe(0);
   const environment = run.entries.filter((entry) => entry.kind === "environment.error");
   if (promises.expect?.environmentError === "required") soft(environment.length, `the run lacked what the test took away, and the ledger has no environment.error${why}`).toBeGreaterThan(0);
   else if (promises.expect?.environmentError !== "allowed") soft(environment.map((entry) => (entry.kind === "environment.error" ? `${entry.missing} (needed by ${entry.source})` : "")), "this machine lacks what the run needs - install it").toEqual([]);
   soft(run.entries.filter((entry) => entry.kind === "history.failed").map((entry) => (entry.kind === "history.failed" ? `${entry.subject}: ${entry.said}` : "")), "a commit to a module's history failed").toEqual([]);
-  if (status === "completed") {
+  if (status === "completed" && promises.expect?.halted !== true) {
     soft(run.entries.filter((entry) => entry.kind === "loop.halted").map((entry) => (entry.kind === "loop.halted" ? entry.why : "")), "the run completed, and the ledger says its work loop halted").toEqual([]);
   }
 
@@ -191,7 +204,8 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
   }
 
   // Cleaned up: nothing left running, no launch recorded, the pulses' scratch gone.
-  await expectNothingRunning(expect, project, run.result.pid);
+  // A chat's session is pi's process, a child of the turri started: it records the groups it starts under its own pid.
+  await expectNothingRunning(expect, project, chat?.sessionPid() ?? run.result.pid, chat?.processGroup() ?? run.result.pid);
   if (promises.debug === true) {
     // In debug mode every agent's whole log is kept.
     if (pulses.some((pulse) => pulse.started !== undefined)) soft(listFiles(join(project.dir, ".turri", "debug")).length, "pulses started in debug mode, and .turri/debug holds no agent's log").toBeGreaterThan(0);
@@ -218,10 +232,12 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
     const reports = drift(project.dir, chain.plainFile);
     soft(regenerated(reports), `the run completed, and the drift is not nil: ${JSON.stringify(reports, null, 1).slice(0, 2000)}`).toBe(true);
     soft(listFiles(codeDir, (path) => path === ".venv" || path === "node_modules").filter((file) => !TURRI_FILES.test(file)).length, `the run completed, and ${tip} has no code`).toBeGreaterThan(0);
-    soft(report?.build_dir_export?.exported, `the run completed, and its code was not exported to ${run.buildDir}: ${report?.build_dir_export?.why ?? ""}`).toBe(true);
+    if (chat === undefined) {
+      soft(report?.build_dir_export?.exported, `the run completed, and its code was not exported to ${run.buildDir}: ${report?.build_dir_export?.why ?? ""}`).toBe(true);
+      soft(report?.functionalities, "the run completed, and its report counts no functional specs").toBeTruthy();
+    }
     // Every functional spec of every module is completed: landed, and held by the delivered codebase's record as it is now.
     const functionalities = report?.functionalities;
-    soft(functionalities, "the run completed, and its report counts no functional specs").toBeTruthy();
     for (const counted of functionalities?.modules ?? []) {
       soft(counted.incomplete_func_ids, `the run completed, and the report says functional specs of ${counted.module} are not`).toEqual([]);
       soft(counted.completed, `the run completed, and the report says ${counted.completed} of ${counted.module}'s ${counted.specified} functional specs are`).toBe(counted.specified);
@@ -238,15 +254,16 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
 
 /**
  * A turri that exited left nothing running: no process group it recorded, nothing in its own group, no process started
- * in the project, no launch recorded as running. Each given a few seconds - the watcher beside a turri polls.
+ * in the project, no launch recorded as running. `group`: the process group the test started it in, when the turri that
+ * records its groups is a child in it - a chat's session. Each given a few seconds - the watcher beside a turri polls.
  * core-gap: the groups' records and the launches' are read from where the docs say they are kept.
  */
-export async function expectNothingRunning(expect: ExpectStatic, project: Project, turriPid: number): Promise<void> {
+export async function expectNothingRunning(expect: ExpectStatic, project: Project, turriPid: number, group = turriPid): Promise<void> {
   const soft = expect.soft;
   await waitUntil(() => recordedGroups(turriPid) === undefined, { timeoutMs: 10_000 });
   soft((recordedGroups(turriPid) ?? []).filter(groupAlive), `process groups turri ${turriPid} recorded still run after it exited`).toEqual([]);
-  await waitUntil(() => !groupAlive(turriPid), { timeoutMs: 10_000 });
-  soft(groupAlive(turriPid), `something is left in turri's own process group ${turriPid}`).toBe(false);
+  await waitUntil(() => !groupAlive(group), { timeoutMs: 10_000 });
+  soft(groupAlive(group), `something is left in turri's own process group ${group}`).toBe(false);
   await waitUntil(() => processesNaming(project.dir).length === 0, { timeoutMs: 10_000 });
   soft(processesNaming(project.dir), "processes started in the project still run").toEqual([]);
   soft(launchRecords(project.dir), "launches recorded as running in .turri/launch/running/").toEqual([]);

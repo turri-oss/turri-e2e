@@ -1,11 +1,15 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ExpectStatic } from "vitest";
+import type { Chat, ChatSession } from "../../src/chat.ts";
 import { tail } from "../../src/commands.ts";
 import type { E2E, RegenerateRun } from "../../src/e2e.ts";
-import type { Chain } from "../../src/invariants.ts";
+import { expectNothingRunning, type Chain } from "../../src/invariants.ts";
 import { waitUntil } from "../../src/processes.ts";
-import { snapshot, type ConfigValue, type Project, type Snapshot } from "../../src/project.ts";
-import { ledgerRunOf, lineage, moduleDir, runEntries } from "../../src/read.ts";
+import { appendConfig, changedFiles, snapshot, type ConfigValue, type Project, type Snapshot } from "../../src/project.ts";
+import { chainOf, ledgerRunOf, lineage, moduleDir, runEntries } from "../../src/read.ts";
+import { settings } from "../../src/settings.ts";
+import type { TurriResult } from "../../src/turri.ts";
 
 /** The cli fixture's module: tally, two functional specs, on stdlib/cli/python-argparse. */
 export const TALLY: Chain = { plainFile: "tally.plain", modules: ["tally"] };
@@ -76,4 +80,81 @@ export function failureReports(project: Project, run: RegenerateRun): string {
 export function buildingCalls(run: RegenerateRun): number {
   const pulses = new Set((run.view?.pulses ?? []).map((pulse) => pulse.id));
   return run.entries.filter((entry) => entry.kind === "model.call" && entry.job !== undefined && pulses.has(entry.job) && entry.agent?.role !== "diagnosis").length;
+}
+
+/** The capture fixture's codebase, in its project folder. */
+export const CODEBASE = "codebase";
+
+/** A copy of the capture fixture, capture's three tiers on the suite's models rather than its Opus default. */
+export function captureProject(e2e: E2E): Project {
+  const project = e2e.project("capture");
+  appendConfig(
+    project,
+    [
+      "models:",
+      `  capture-exploration: ${JSON.stringify(settings.codingModel)}`,
+      `  capture-analysis: ${JSON.stringify(settings.codingModel)}`,
+      `  capture: ${JSON.stringify(settings.harnessModel)}`,
+    ].join("\n"),
+  );
+  return project;
+}
+
+interface CaptureState {
+  started?: string;
+  survey?: { parts?: Array<{ name?: string }> };
+}
+
+export function readState(project: Project): CaptureState | undefined {
+  const file = join(project.dir, CODEBASE, "plain", ".turri", "capture", "state.json");
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as CaptureState;
+  } catch {
+    return undefined;
+  }
+}
+
+/** How a capture run in a chat ended, as the chat was told - and the session it ran in. */
+export interface CaptureEnd {
+  finished: boolean;
+  /** Why it did not finish, as it said. */
+  why: string;
+  session: ChatSession;
+}
+
+/** How the capture a chat ran with /capture ended, as turri told it. */
+export function chatCaptureEnd(chat: Chat): CaptureEnd {
+  const shown = chat.shown();
+  return { finished: shown.some((text) => /^Capture finished:/m.test(text)), why: shown.find((text) => /^Capture stopped:/m.test(text)) ?? "it never said it ended", session: chat };
+}
+
+/**
+ * What a capture that ended keeps to, however it ended. `end`: a capture run in a chat, left already - how it ended is
+ * what turri told the chat, and the session's turri the one that records what it started.
+ */
+export async function expectCaptureKept(expect: ExpectStatic, e2e: E2E, project: Project, result: TurriResult, before: { codebase: Snapshot; project: Snapshot }, end?: CaptureEnd): Promise<void> {
+  const soft = expect.soft;
+  const finished = end !== undefined ? end.finished : result.code === 0;
+  const plain = join(project.dir, CODEBASE, "plain");
+  soft(result.signal, `capture was ended by ${result.signal}`).toBeNull();
+  // The original is read, never changed: outside its plain/, the codebase is as it was - and so is the folder capture ran in.
+  soft(changedFiles(before.codebase, snapshot(join(project.dir, CODEBASE), ["plain"])), "capture changed the codebase outside plain/").toEqual([]);
+  soft(changedFiles(before.project, snapshot(project.dir, [CODEBASE, ".turri"])), "capture changed the folder it was started in").toEqual([]);
+  soft(readState(project), "no checkpoint in plain/.turri/capture/state.json").toBeDefined();
+  await expectNothingRunning(expect, project, end?.session.sessionPid() ?? result.pid, end?.session.processGroup() ?? result.pid);
+  if (!finished) {
+    const why = end !== undefined ? end.why : tail(result.output, 10);
+    await e2e.note(`capture did not finish - its checkpoint kept:\n${why}`);
+    return;
+  }
+  soft(existsSync(join(plain, ".turri", "capture", "report.md")), "the capture finished, and plain/.turri/capture/report.md is not there").toBe(true);
+  soft(existsSync(join(plain, "config.turri.yaml")), "the capture finished, and plain/config.turri.yaml is not there").toBe(true);
+  const parsed = await e2e.turri(project, ["parse", join(CODEBASE, "plain")]);
+  soft(parsed.code, `the ***plain capture wrote does not pass turri parse:\n${tail(parsed.output)}`).toBe(0);
+}
+
+/** The modules at the top of the chains of ***plain a capture wrote: each a .plain with functional specs nothing requires. */
+export function capturedTips(plainDir: string): string[] {
+  const modules = readdirSync(plainDir).filter((file) => file.endsWith(".plain") && /\*\*\*functional specs\*\*\*/.test(readFileSync(join(plainDir, file), "utf8")));
+  return modules.filter((file) => !modules.some((other) => other !== file && chainOf(plainDir, other).includes(file.replace(/\.plain$/, ""))));
 }

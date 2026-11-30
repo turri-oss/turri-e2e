@@ -21,6 +21,8 @@ export interface TestResult {
   file: string;
   runs: RunResult[];
   costUsd: number;
+  /** What the test said beside itself - a run that did not complete, something the model did not do first. */
+  notes?: string[];
   /** The project folder, when it was kept. */
   kept?: string;
   state?: string;
@@ -41,6 +43,10 @@ export class TestRecord {
   run(result: RunResult): void {
     this.result.runs.push(result);
     this.result.costUsd = this.result.runs.reduce((sum, run) => sum + run.costUsd, 0);
+  }
+
+  note(text: string): void {
+    this.result.notes = [...(this.result.notes ?? []), text];
   }
 
   write(state: string | undefined, kept: string | undefined): void {
@@ -70,7 +76,8 @@ export function summary(results: TestResult[]): string {
     .sort((a, b) => a.test.localeCompare(b.test))
     .map((result) => {
       const outcomes = result.runs.map((run) => `${run.outcome}${run.exitCode !== null ? `(${run.exitCode})` : ""}`).join(", ") || "-";
-      return `  ${(result.state ?? "?").padEnd(5)} $${result.costUsd.toFixed(2).padStart(6)}  ${result.test}  [${outcomes}]${result.kept !== undefined ? `\n          kept: ${result.kept}` : ""}`;
+      const notes = (result.notes ?? []).map((note) => `\n          note: ${note.split("\n")[0]}`).join("");
+      return `  ${(result.state ?? "?").padEnd(5)} $${result.costUsd.toFixed(2).padStart(6)}  ${result.test}  [${outcomes}]${notes}${result.kept !== undefined ? `\n          kept: ${result.kept}` : ""}`;
     });
   const total = results.reduce((sum, result) => sum + result.costUsd, 0);
   const happy = results.flatMap((result) => result.runs.filter((run) => run.happyPath));

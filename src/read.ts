@@ -16,6 +16,11 @@ export function ledgerRunOf(projectDir: string, pid: number): string | undefined
   return readLedger(projectDir, { kinds: ["run.started"] }).find((entry) => entry.kind === "run.started" && entry.pid === pid)?.run;
 }
 
+/** The runs that started in the project since a time: each `run.started`, oldest first. */
+export function readLedgerSince(projectDir: string, sinceMs: number): LedgerEntry[] {
+  return readLedger(projectDir, { kinds: ["run.started"], since: new Date(sinceMs) });
+}
+
 /** Every ledger entry of a run. */
 export function runEntries(projectDir: string, run: string): LedgerEntry[] {
   return readLedger(projectDir, { run });

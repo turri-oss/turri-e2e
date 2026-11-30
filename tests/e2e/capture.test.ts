@@ -1,71 +1,18 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, test, type ExpectStatic } from "vitest";
+import { describe, test } from "vitest";
 import { tail } from "../../src/commands.ts";
-import { useE2E, type E2E } from "../../src/e2e.ts";
+import { useE2E } from "../../src/e2e.ts";
 import { expectConformanceTested, expectNothingRunning } from "../../src/invariants.ts";
 import { waitUntil } from "../../src/processes.ts";
-import { appendConfig, changedFiles, snapshot, writeFile, type Project, type Snapshot } from "../../src/project.ts";
+import { changedFiles, snapshot, writeFile, type Project } from "../../src/project.ts";
 import { chainOf } from "../../src/read.ts";
 import { costFromOutput } from "../../src/results.ts";
-import { settings } from "../../src/settings.ts";
-import type { TurriResult } from "../../src/turri.ts";
+import { CODEBASE, captureProject, capturedTips, expectCaptureKept, readState } from "./shared.ts";
 
 /**
  * `turri capture <codebase>` turns an existing codebase into ***plain in `<codebase>/plain`, offline, every answer
  * checkpointed in `plain/.turri/capture/state.json` (docs/capture.md). The fixture is a small Python command-line tool.
  */
-
-const CODEBASE = "codebase";
-
-/** A copy of the capture fixture, capture's three tiers on the suite's models rather than its Opus default. */
-function captureProject(e2e: E2E): Project {
-  const project = e2e.project("capture");
-  appendConfig(
-    project,
-    [
-      "models:",
-      `  capture-exploration: ${JSON.stringify(settings.codingModel)}`,
-      `  capture-analysis: ${JSON.stringify(settings.codingModel)}`,
-      `  capture: ${JSON.stringify(settings.harnessModel)}`,
-    ].join("\n"),
-  );
-  return project;
-}
-
-interface CaptureState {
-  started?: string;
-  survey?: { parts?: Array<{ name?: string }> };
-}
-
-function readState(project: Project): CaptureState | undefined {
-  const file = join(project.dir, CODEBASE, "plain", ".turri", "capture", "state.json");
-  try {
-    return JSON.parse(readFileSync(file, "utf8")) as CaptureState;
-  } catch {
-    return undefined;
-  }
-}
-
-/** What a capture that ended keeps to, however it ended. */
-async function expectCaptureKept(expect: ExpectStatic, e2e: E2E, project: Project, result: TurriResult, before: { codebase: Snapshot; project: Snapshot }): Promise<void> {
-  const soft = expect.soft;
-  const plain = join(project.dir, CODEBASE, "plain");
-  soft(result.signal, `capture was ended by ${result.signal}`).toBeNull();
-  // The original is read, never changed: outside its plain/, the codebase is as it was - and so is the folder capture ran in.
-  soft(changedFiles(before.codebase, snapshot(join(project.dir, CODEBASE), ["plain"])), "capture changed the codebase outside plain/").toEqual([]);
-  soft(changedFiles(before.project, snapshot(project.dir, [CODEBASE, ".turri"])), "capture changed the folder it was started in").toEqual([]);
-  soft(readState(project), "no checkpoint in plain/.turri/capture/state.json").toBeDefined();
-  await expectNothingRunning(expect, project, result.pid);
-  if (result.code !== 0) {
-    await e2e.ctx.annotate(`capture did not finish (exit ${result.code}) - its checkpoint kept:\n${tail(result.output, 10)}`, "notice");
-    return;
-  }
-  soft(existsSync(join(plain, ".turri", "capture", "report.md")), "the capture finished, and plain/.turri/capture/report.md is not there").toBe(true);
-  soft(existsSync(join(plain, "config.turri.yaml")), "the capture finished, and plain/config.turri.yaml is not there").toBe(true);
-  const parsed = await e2e.turri(project, ["parse", join(CODEBASE, "plain")]);
-  soft(parsed.code, `the ***plain capture wrote does not pass turri parse:\n${tail(parsed.output)}`).toBe(0);
-}
 
 describe("turri capture", () => {
   test.concurrent("captures a small codebase into ***plain that parses, with its report and config - and never runs over it again", async (ctx) => {
@@ -108,7 +55,7 @@ describe("turri capture", () => {
     // Killed once the survey - the first agent's answer - is checkpointed.
     await waitUntil(() => exited || readState(project)?.survey !== undefined, { timeoutMs: 30 * 60_000, everyMs: 500, signal: ctx.signal });
     if (exited) {
-      await ctx.annotate("the capture ended before its survey was checkpointed: nothing to resume", "notice");
+      await e2e.note("the capture ended before its survey was checkpointed: nothing to resume");
       return;
     }
     first.running.signal("SIGKILL");
@@ -136,9 +83,8 @@ describe("turri capture", () => {
 
     // The captured ***plain is a project of its own: its config, its testing scripts, conformance on.
     const plain: Project = { fixture: project.fixture, root: project.root, dir: join(project.dir, CODEBASE, "plain"), runs: project.runs };
-    const modules = readdirSync(plain.dir).filter((file) => file.endsWith(".plain") && /\*\*\*functional specs\*\*\*/.test(readFileSync(join(plain.dir, file), "utf8")));
-    const tips = modules.filter((file) => !modules.some((other) => other !== file && chainOf(plain.dir, other).includes(file.replace(/\.plain$/, ""))));
-    ctx.expect.soft(tips.length, `the capture wrote no one module to regenerate: ${modules.join(", ")}`).toBe(1);
+    const tips = capturedTips(plain.dir);
+    ctx.expect.soft(tips.length, `the capture wrote no one module to regenerate: ${tips.join(", ")}`).toBe(1);
     const tip = tips[0];
     if (tip === undefined) return;
     const chain = { plainFile: tip, modules: chainOf(plain.dir, tip) };

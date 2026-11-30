@@ -2,7 +2,7 @@
 
 Every scenario the suite runs, one test each, in prose: what it sets up, what it does to turri, and what it checks. A scenario's heading is its test's name, so `npm run e2e -- -t "<a few words of it>"` runs it alone.
 
-Every regeneration in every scenario is also checked against the promises a run keeps however it ends (`src/invariants.ts`, and "What it asserts" in the README). The run report and the exit code agree. The ledger tells each pulse from queued to finished, and holds every model call the report counts, at the same cost. The planner ran on the harness model. Every pulse that landed is a commit, and no pulse that did not land left one. Nothing is left running, nothing outside `plain_modules/` and `.turri/` changed, and the unit tests pass again on what landed. A completed run has no drift left, and its export holds exactly what landed. What a scenario says below comes on top of that.
+Every regeneration in every scenario is also checked against the promises a run keeps however it ends (`src/invariants.ts`, and "What it asserts" in the README). The run report and the exit code agree. The ledger tells each pulse from queued to finished, and holds every model call the report counts, at the same cost. The planner ran on the harness model. Every pulse that landed is a commit, and no pulse that did not land left one. Nothing is left running, nothing outside `plain_modules/` and `.turri/` changed, and the unit tests pass again on what landed. A completed run has no drift left, and its export holds exactly what landed. What a scenario says below comes on top of that. A run in the chat is checked the same way, but judged by the ledger and the drift instead of a run report (see [The chat](#the-chat)).
 
 Most scenarios build a fixture first and then change it, so their checks hold whatever the model writes. A happy-path run that does not complete is said beside its test and does not fail it, unless `E2E_STRICT` is set. Where a scenario needs the model to have done something first, it looks, and when the model did not, it says so beside the test rather than failing.
 
@@ -411,6 +411,59 @@ tally with `review: true`. Every code pulse that landed must have been reviewed:
 
 `turri doctor` with the suite's models, on a machine with none of this one's model access: a temporary `HOME`, an empty pi sign-in, and no provider key in the environment. It must mark something ✗ and exit 1, so a CI job without its secret stops at doctor, not an hour in.
 
+## The chat
+
+`tests/e2e/chat.test.ts`
+
+turri's chat, the conversation a person has with `turri`, driven over pi's rpc mode: `turri --mode rpc --no-session`, as a host or an editor runs it (`src/chat.ts`). What a test types goes in as it would from the keyboard, slash commands and messages alike. What turri shows, what the chat says and what it asks come back as JSON events. The test answers any question, and dismisses one it did not expect. The chat's work runs in the background, as in the terminal. So a test waits until every pulse has ended and the chat has been quiet for 20 seconds. Then it leaves the chat by closing its input, as a host does.
+
+A chat's run is checked against the same promises as a `turri regenerate`, but judged by the ledger and the drift. A chat writes no run report and exports nothing, and it exits 0 when it is left, however its work went. The chat's own turns are not in the ledger, so their cost is added up from the replies as pi prices them. The chat's first turn alone costs about $0.23 on Sonnet: it writes some 90k tokens of system prompt and tools to the cache.
+
+### /regenerate in the chat builds the module in the background, tells the chat each pulse's end, and keeps every promise
+
+`/regenerate tally.plain` is typed into a fresh chat. turri must take it as its own command and free the chat within 15 seconds, leaving the planning and the pulses to the background. It must show at once that planning has started. Once the work ends and the chat is left, every promise must hold. Each pulse that ended must have been told to the chat, with how it ended. The ledger must record the one chat opened, and every pulse as asked for in it. Nothing may be asked of the person.
+
+### asked in words, the chat regenerates the module with its regenerate tool, never turri's command line
+
+"Regenerate the tally module from its \*\*\*plain." is typed as a message, and the chat's agent decides what to do. If it asks something first, the test answers as the person who asked would: yes, or the first option. The agent must call its `regenerate` tool. It must never run `turri regenerate`, `conform`, `capture` or `launch` through its shell, which would be a headless run outside the chat's work loop and `/halt`. Every promise must hold, and each pulse's end must have been told.
+
+### /capture in the chat writes plain/, and /regenerate in a chat opened there builds it
+
+The capture fixture in a chat: `/capture codebase`, handled at once, with the capture running in the background. The test waits for turri to tell the chat that the capture ended, and for the chat to tell the person its report. Once the chat is left, the capture must have kept what a capture keeps (see [Capture](#capture)).
+
+With no terminal, turri cannot reopen itself in `plain/` here. So the test opens a second chat there, as `cd codebase/plain && turri` would, and types `/regenerate` with no module named. turri should take the one module at the top of the captured chains. If it asks which, the test picks that one. Every promise of the regeneration must hold in the captured project. When it completes, every scenario the capture wrote must be carried out by a conformance test that passes.
+
+### leaving the chat while a pulse runs stops it at once, leaves nothing running, and the next run finishes
+
+`/regenerate tally.plain`, and once a pulse's agent has changed tally's codebase, the chat is left: its input is closed. turri must exit 0 within a minute, with no pulse landed and nothing left running. How the ledger recorded the pulse, and whether its changes were rolled back as turri left or left for the next run, is said beside the test. Then `turri regenerate` on the same project must undo whatever was left and keep every promise.
+
+**Found:** left mid-pulse, turri exits at once and leaves nothing running, but the ledger never records the pulse's end, and its half-written code stays in the codebase (13 files on 2026-11-30) until the next run sweeps it. A `turri regenerate` stopped with Ctrl-C rolls its pulse back instead. No doc promises either for a chat that is left, so this is said beside the test rather than failing it.
+
+### /halt stops the pulse under way and rolls it back, nothing more starts, and /regenerate builds the module again
+
+`/halt <id>` is typed once a pulse's agent has changed tally's codebase, so the rollback has something to undo. The pulse must end `stopped`, not landed, and the ledger must say the person stopped it (`stoppedBy: "person"`). It must be rolled back, leaving nothing of it uncommitted in tally's codebase. For 30 seconds after, nothing more may start: a halted codebase waits until it is asked for again. Then `/regenerate tally.plain` must build the module, and every promise must hold. The work loop's halt in the ledger is the person's own here, so it is not taken as a broken promise.
+
+### the chat's /regenerate refuses what it cannot regenerate, says why, and starts nothing
+
+Four `/regenerate`s a person might mistype. Each must be handled at once and refused, with the reason shown under it:
+
+- a `.plain` file that is not there;
+- words the command does not take, which it must not silently drop;
+- functional specs named together with `from scratch`;
+- \*\*\*plain that does not parse, here a func-id used twice, reported with its line.
+
+None of them may queue a pulse, call a model, write code or change a file. No chat turn starts, so the scenario costs nothing.
+
+## The terminal
+
+`tests/e2e/chat.test.ts`
+
+turri as a person runs it, in a terminal. Its full screen is drawn on a pseudo-terminal of the suite's own (`scripts/terminal.py`, 160 by 50). Keys are typed at it, and the screen is read back as text (`src/terminal.ts`). What the chat does is read from the ledger, as with the chat over rpc; the screen only shows what a person would see, such as a question asked. pi keeps the terminal's conversations in the test's folder (`PI_CODING_AGENT_SESSION_DIR`), not in the person's own `~/.pi`. The chat's own turns are priced from them.
+
+### in the terminal, /capture asks to open the captured project once it ends, and /regenerate there builds it
+
+The capture fixture, with `turri` in a terminal, and `/capture codebase` typed. The screen must show the capture starting. Once it ends, turri must ask "Open the captured \*\*\*plain in codebase/plain/?". The test answers Yes, the first answer, with Enter. turri must close and open again in `codebase/plain/`, as a session of the captured project in its own ledger. There, `/regenerate` with no module named must queue the captured module's pulses. Once they end, `/quit` must leave turri with exit 0. The capture must have kept what a capture keeps, and the regeneration every promise. When the regeneration completes, its conformance tests must pass.
+
 ## Cost and time
 
 The whole suite on 2026-11-30: 72 tests, 6 runs at once, Bedrock's Haiku 5.5 coding and Sonnet 5.5 as the harness. It took **27 minutes** and cost **$3.68**. turri itself ran for 2.4 hours in all, so six at once saved most of the wait. 67 of 69 happy-path runs completed. 59 tests passed and 13 failed. Twelve were "Fails today" above. The edit made during a run was kept this time, so that one passed. The thirteenth was a check of the suite's own that was too strict: a run with nothing to do need not write a ledger. It has been loosened since.
@@ -430,16 +483,20 @@ The whole suite on 2026-11-30: 72 tests, 6 runs at once, Bedrock's Haiku 5.5 cod
 | `machine.test.ts`, `variants.test.ts`, `kill.test.ts` | 4 | $0.12 | 8 min |
 | `gates.test.ts` | 4 | $0.04 | under 1 min |
 | `command-line.test.ts` | 6 | $0 | under 1 min |
+| `chat.test.ts`, run on its own | 7 | $2.96 | 22 min |
 
 A scenario that builds tally and changes it costs about $0.03-0.06 and takes 2-4 minutes of turri's time. Capture is the expensive one: each of its three scenarios that capture costs about $0.50, 40% of the suite between them. Ten scenarios spend next to nothing: the command line's, the refusals, and doctor with no credentials. Doctor's model check sends one short request. The gate scenarios cost a cent each today only because the judge bug ends them early. The longest single wait is the port scenario, 13 minutes, most of it the two launches coming up.
+
+The chat scenarios were added after that run, and ran on their own the same day. All 7 passed, for **$2.96**, in about 10 minutes at 6 at once. A chat costs more than a `turri regenerate` of the same work, because the chat's own first turn costs about $0.23 on Sonnet: it writes some 90k tokens of system prompt and tools to the cache. Each chat scenario costs about $0.28, and the two that capture about $0.80 and $1.03. With them, the whole suite of 79 scenarios costs about **$6.65** and takes about half an hour at 6 at once.
 
 ## Not covered yet
 
 What the suite leaves out for now, and why:
 
-- **Steering or stopping a running pulse** when its \*\*\*plain changes. A headless run looks at the \*\*\*plain again only when a pulse ends, so only the chat steers and stops pulses.
+- **Steering or stopping a running pulse** when its \*\*\*plain changes. A headless run looks at the \*\*\*plain again only when a pulse ends, so only the chat steers and stops pulses. The chat scenarios can reach it now.
 - **Two independent modules building side by side**, and `parallel-jobs`. One `turri regenerate` builds one chain, and `parallel-jobs` is the chat's.
-- **`allow-to-stop-jobs: false`**, `halt`, the sentinel, and `launch-after-pulse`: the chat's too.
+- **`allow-to-stop-jobs: false`** and `launch-after-pulse`: the chat's too.
+- **The sentinel, several chats side by side, and `turri --continue`.** rpc mode runs one chat and no sentinel, so these need the terminal.
 - **The static checks failing alone** (a testing script's exit 80). It takes the coding agent's full rounds of being sent back, so it would cost as much as "unit tests that can never pass" for little more.
 - **A gated run resumed** after it was interrupted. It is saved as it goes, but stopping one at the right moment needs the chat's Ctrl-C.
 - **The web tools** and the OS sandbox's walls. They are asserted only through what reaches the project: nothing outside `plain_modules/` and `.turri/` may change.

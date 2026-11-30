@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 
@@ -93,16 +94,31 @@ export interface StartOptions {
   /** What is typed at it: its standard input, closed after. None: /dev/null, as a run in CI has. */
   input?: string;
   env?: Record<string, string>;
+  /**
+   * Its standard input and output are a protocol - pi's rpc mode, a chat driven by JSON lines: stdin is left open for
+   * the caller to write and close, and stdout is the caller's to read, not taken as output. Standard error still is.
+   */
+  protocol?: boolean;
+  /**
+   * Run in a terminal of its own - scripts/terminal.py, a pseudo-terminal - as a person runs it: its standard input is
+   * typed at it and left open, and its standard output is its screen, the caller's to read, not taken as output.
+   */
+  terminal?: boolean;
 }
+
+/** The pseudo-terminal a `terminal` run is drawn on. */
+const TERMINAL_SCRIPT = join(dirname(dirname(fileURLToPath(import.meta.url))), "scripts", "terminal.py");
 
 export function startTurri(args: string[], options: StartOptions): RunningTurri {
   const { bin } = turriInstall();
   const started = Date.now();
   // Detached: a process group of its own, as a turri started from a shell has - what is left in it is turri's.
-  const child = spawn(process.execPath, [bin, ...args], {
+  const protocol = options.protocol === true || options.terminal === true;
+  const [command, argv] = options.terminal === true ? ["python3", [TERMINAL_SCRIPT, process.execPath, bin, ...args]] : [process.execPath, [bin, ...args]];
+  const child = spawn(command, argv, {
     cwd: options.cwd,
     env: turriEnv(options.env),
-    stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    stdio: [options.input === undefined && !protocol ? "ignore" : "pipe", "pipe", "pipe"],
     detached: true,
   });
   if (child.pid === undefined) throw new Error(`turri ${args.join(" ")} did not start.`);
@@ -114,7 +130,7 @@ export function startTurri(args: string[], options: StartOptions): RunningTurri 
     output += text;
     if (options.log !== undefined) appendFileSync(options.log, text);
   };
-  child.stdout?.on("data", take);
+  if (!protocol) child.stdout?.on("data", take);
   child.stderr?.on("data", take);
   if (options.log !== undefined) appendFileSync(options.log, `$ turri ${args.join(" ")}    (in ${options.cwd}, pid ${pid})\n`);
   const done = new Promise<TurriResult>((resolveDone, reject) => {

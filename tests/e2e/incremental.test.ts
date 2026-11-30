@@ -185,7 +185,7 @@ describe("a ***plain change made during a run", () => {
       { timeoutMs: 20 * 60_000, everyMs: 500, signal: ctx.signal },
     );
     if (exited) {
-      await ctx.annotate("the run ended before a pulse was under way: nothing to change during it", "notice");
+      await e2e.note("the run ended before a pulse was under way: nothing to change during it");
       return;
     }
     editFile(project, "tally.plain", (text) => `${text.trimEnd()}\n${COUNT_CHARS}`);

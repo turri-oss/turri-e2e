@@ -87,7 +87,7 @@ describe("conformance tests", () => {
     await expectNothingRunning(ctx.expect, project, result.pid);
     ctx.expect.soft(codeFiles(project, "tally"), "conform changed the code - its tests failed, and a fix went in?").toEqual(code);
     if (result.code === 0) await expectConformanceTested(ctx.expect, project, TALLY);
-    else await ctx.annotate(`turri conform did not pass (exit ${result.code}):\n${tail(result.output, 10)}`, "notice");
+    else await e2e.note(`turri conform did not pass (exit ${result.code}):\n${tail(result.output, 10)}`);
     e2e.expectWithinBudget();
   });
 
@@ -102,7 +102,7 @@ describe("conformance tests", () => {
     ctx.expect.soft(before.filter((hash) => !after.includes(hash)), "the lineage lost commits").toEqual([]);
     ctx.expect.soft(after.length, "the tests taken out and written again, and nothing was committed").toBeGreaterThan(before.length);
     if (result.code === 0) await expectConformanceTested(ctx.expect, project, TALLY);
-    else await ctx.annotate(`turri conform --from-scratch did not pass (exit ${result.code}):\n${tail(result.output, 10)}`, "notice");
+    else await e2e.note(`turri conform --from-scratch did not pass (exit ${result.code}):\n${tail(result.output, 10)}`);
     e2e.expectWithinBudget();
   });
 

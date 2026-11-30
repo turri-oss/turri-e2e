@@ -34,7 +34,7 @@ describe("a turri killed outright", () => {
       { timeoutMs: 30 * 60_000, everyMs: 250, signal: ctx.signal },
     );
     if (exited) {
-      await ctx.annotate("the run ended before a pulse was under way: nothing to kill", "notice");
+      await e2e.note("the run ended before a pulse was under way: nothing to kill");
       return;
     }
     first.running.signal("SIGKILL");
