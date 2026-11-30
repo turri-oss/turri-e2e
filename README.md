@@ -18,9 +18,9 @@ turri's CLI with the core split out is not on npm yet, so the suite runs on chec
 
 ```bash
 (cd ../turri-core && npm ci)
-(cd ../turri && npm ci && npm run link:core -- ../turri-core)
+(cd ../turri-cli && npm ci && npm run link:core -- ../turri-core)
 npm ci
-npm run link -- ../turri ../turri-core     # these are the defaults
+npm run link -- ../turri-cli ../turri-core     # these are the defaults
 ```
 
 `npm run link` installs both as links without touching `package.json`, and checks that the CLI runs on the same core the suite reads its results with. Once both are released, pin them instead (`npm i -E @turri-dev/cli@<v> @turri-dev/core@<v>`). `TURRI_BIN` can name any other `bin/turri.mjs`.

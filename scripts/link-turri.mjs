@@ -2,7 +2,7 @@
 // manifest or lockfile: both are installed as links into node_modules, with the core's own pi beside them, as the CLI's
 // `npm run link:core` does. The `turri` the suite runs, and the core it reads the results through, are then the same.
 //
-//   npm run link -- [cli checkout] [core checkout]       (default: ../turri ../turri-core)
+//   npm run link -- [cli checkout] [core checkout]       (default: ../turri-cli ../turri-core)
 //
 // Each checkout needs its dependencies installed first (`npm ci`), and the CLI checkout its core linked to the same core
 // checkout (`npm run link:core -- <core checkout>` in it). Both are checked here and said, never changed.
@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const [cliArg = "../turri", coreArg = "../turri-core"] = process.argv.slice(2);
+const [cliArg = "../turri-cli", coreArg = "../turri-core"] = process.argv.slice(2);
 
 function checkout(path, name) {
   const dir = resolve(root, path);
