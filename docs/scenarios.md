@@ -337,6 +337,24 @@ The round trip. Once the capture finishes, its `plain/` is a project of its own,
 
 `codebase/plain/` already holds a person's `notes.txt`. Capture writes into a folder of its own, so it must refuse, saying what the folder holds. It must write nothing, change nothing, and spend nothing.
 
+## A codebase's own project
+
+`tests/e2e/capture-from.test.ts`
+
+The `capture` fixture's codebase with no project above it - its config taken out - and `turri capture` started in it, the suite's models on the command line. turri sets its project up in `plain/` and, before the capture's agent is briefed, writes the config, the base folder and the map; each run is stopped as soon as the map is written, so these scenarios spend next to nothing. In each, the codebase outside `plain/` is read and never changed, and nothing is left running.
+
+### is captured from the codebase and builds into nothing by default - plain/base written by turri, the codebase never written
+
+The project's config says `capture-from: ..` and `base-folder: base`, and no `build-into:`. `plain/base` holds exactly the codebase's files that are neither code nor tests - `README.md` and `pyproject.toml`, byte for byte - and no `.turri/` is made at the codebase's root. `turri doctor --no-models` in the project shows the base folder.
+
+### builds into the codebase with --in-place - turned on for a project set up without it - its base folder ignored
+
+Set up as above, then `turri capture --in-place` before any module is built: the config now says `build-into: ..` too, `capture-from:` and `base-folder: base` kept, and `plain/base` still there. The capture goes on there, its working folder moved with turri's own to the codebase's root - not refused, as it was, for the records it found at the root, the codebase taken for a captured project. `build-into:` naming the codebase `capture-from:` does, the base folder is ignored: `turri doctor --no-models` neither refuses it beside `build-into:` nor checks it.
+
+### set up building into the codebase from the first with --in-place
+
+`turri capture --in-place` in the bare codebase: the project is set up saying `build-into: ..`, `capture-from: ..` and `base-folder: base`, and the capture's working folder is at the codebase's root, `.turri/capture/`.
+
 ## Launch
 
 `tests/e2e/launch.test.ts`

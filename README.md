@@ -103,7 +103,7 @@ The results are read through the core's public interface, `@turri-dev/core/proje
 
 ## Scenarios
 
-79 tests, each described in prose in [docs/scenarios.md](docs/scenarios.md): what it sets up, what it does to turri, what it checks, and whether it fails today on a bug in turri. In short:
+82 tests, each described in prose in [docs/scenarios.md](docs/scenarios.md): what it sets up, what it does to turri, what it checks, and whether it fails today on a bug in turri. In short:
 
 | file | what it covers |
 | --- | --- |
@@ -118,6 +118,7 @@ The results are read through the core's public interface, `@turri-dev/core/proje
 | `settings.test.ts` | models on the command line, the old `config.yaml`, scripts on a copy, `max-specs-per-pulse: 1`, debug mode, no file named, a project in a folder below |
 | `command-line.test.ts` | what is refused before anything is spent: ***plain or a config that does not parse, an option a command does not take, a build folder that would be overwritten, a model the provider does not have |
 | `capture.test.ts` | a capture, never run over; a killed capture resumed; the round trip; a `plain/` that is not capture's |
+| `capture-from.test.ts` | a codebase's own project: captured from it by default, `plain/base` written by turri, `--in-place` building into it |
 | `launch.test.ts` | launched and stopped, a port another turri holds, what a killed turri left running, nothing built to launch |
 | `gates.test.ts` | cultivate's retry, escalation, abort and no-artifact rejection |
 | `variants.test.ts` | review on; doctor with no credentials |
