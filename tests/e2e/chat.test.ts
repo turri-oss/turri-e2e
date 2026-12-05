@@ -241,7 +241,8 @@ describe("the chat", () => {
   });
 });
 
-describe("the terminal", () => {
+// A terminal is a pseudo-terminal, scripts/terminal.py, which Windows has not: its console differs, and is not driven here.
+describe.skipIf(process.platform === "win32")("the terminal", () => {
   test.concurrent("in the terminal, /capture asks to open the captured project once it ends, and /regenerate there builds it", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = captureProject(e2e);
