@@ -272,7 +272,9 @@ describe("a ***plain change made during a run", () => {
     }
     // Exit 0 only when the code is regenerated from the spec as it is now - the change included, where it stayed.
     const outcome = await expectPromisesKept(ctx.expect, project, run, TALLY, { before });
-    if (now.includes("# count-chars")) ctx.expect.soft(pulseCases(run.view?.pulses ?? []).add, "the change made during the run was never queued").toContain("tally:count-chars");
+    // A run that completed built the change: a pulse that failed for good halts its module, and nothing more is planned
+    // there - the change included - until the person asks again (a provider down, as the network went once).
+    if (outcome === "completed" && now.includes("# count-chars")) ctx.expect.soft(pulseCases(run.view?.pulses ?? []).add, "the change made during the run was never queued").toContain("tally:count-chars");
     await e2e.judge(outcome, run);
     e2e.expectWithinBudget();
   });

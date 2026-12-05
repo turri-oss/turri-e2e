@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "vitest";
 import { tail } from "../../src/commands.ts";
@@ -7,15 +8,16 @@ import { waitUntil } from "../../src/processes.ts";
 import { changedFiles, snapshot, writeFile, type Project } from "../../src/project.ts";
 import { chainOf } from "../../src/read.ts";
 import { costFromOutput } from "../../src/results.ts";
-import { CODEBASE, captureProject, capturedTips, expectCaptureKept, readState } from "./shared.ts";
+import { CODEBASE, capturedScenarios, captureProject, capturedTips, expectCaptureKept, readPieces } from "./shared.ts";
 
 /**
- * `turri capture <codebase>` turns an existing codebase into ***plain in `<codebase>/plain`, offline, every answer
- * checkpointed in `plain/.turri/capture/state.json` (docs/capture.md). The fixture is a small Python command-line tool.
+ * `turri capture <codebase>` turns an existing codebase into ***plain in `<codebase>/plain`, unattended: the chat's agent
+ * captures it from a map of the code, its working files - the map, the pieces, its plan and report - in
+ * `plain/.turri/capture/` (docs/capture.md). The fixture is a small Python command-line tool.
  */
 
 describe("turri capture", () => {
-  test.concurrent("captures a small codebase into ***plain that parses, with its report and config - and never runs over it again", async (ctx) => {
+  test.concurrent("captures a small codebase into ***plain that parses, with its report and config - and run again, captures nothing again", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = captureProject(e2e);
     const before = { codebase: snapshot(join(project.dir, CODEBASE), ["plain"]), project: snapshot(project.dir, [CODEBASE, ".turri"]) };
@@ -23,11 +25,12 @@ describe("turri capture", () => {
     await expectCaptureKept(ctx.expect, e2e, project, result, before);
     if (result.code !== 0) return;
 
-    // Finished, a capture is never run over: run again, it changes none of what it wrote and spends nothing.
-    const captured = snapshot(join(project.dir, CODEBASE, "plain"), []);
+    // Done, /capture alone captures the rest - none, all the code accounted for: what is captured is not captured
+    // again, so the ***plain it wrote is as it was. Only its working files say it was run again.
+    const captured = snapshot(join(project.dir, CODEBASE, "plain"), [".turri"]);
     const again = await e2e.turri(project, ["capture", CODEBASE], { heavy: true });
-    ctx.expect.soft(changedFiles(captured, snapshot(join(project.dir, CODEBASE, "plain"), [])), "a finished capture, run again, changed what it had written").toEqual([]);
-    ctx.expect.soft(costFromOutput(again.output), `a finished capture, run again, spent on its agents:\n${tail(again.output, 10)}`).toBe(0);
+    ctx.expect.soft(again.code, `a finished capture, run again, failed:\n${tail(again.output, 10)}`).toBe(0);
+    ctx.expect.soft(changedFiles(captured, snapshot(join(project.dir, CODEBASE, "plain"), [".turri"])), "a finished capture, run again, changed the ***plain it had written").toEqual([]);
     await expectNothingRunning(ctx.expect, project, again.pid);
     e2e.expectWithinBudget();
   });
@@ -36,39 +39,42 @@ describe("turri capture", () => {
     const e2e = useE2E(ctx);
     const project = captureProject(e2e);
     writeFile(project, join(CODEBASE, "plain", "notes.txt"), "a person's notes, not a capture\n");
-    const before = snapshot(project.dir, []);
+    // The folder it is run in is a turri project: what turri keeps of its own run there, in .turri/, is not the capture's.
+    const before = snapshot(project.dir, [".turri"]);
     const result = await e2e.turri(project, ["capture", CODEBASE]);
     ctx.expect.soft(result.code, `capture ran into a plain/ that is not its own:\n${tail(result.output, 10)}`).not.toBe(0);
     ctx.expect.soft(result.output, "capture does not say why it refused, naming what plain/ holds").toMatch(/notes\.txt/);
-    ctx.expect.soft(changedFiles(before, snapshot(project.dir, [])), "a refused capture wrote files").toEqual([]);
+    ctx.expect.soft(changedFiles(before, snapshot(project.dir, [".turri"])), "a refused capture wrote files").toEqual([]);
     ctx.expect.soft(costFromOutput(result.output), "a refused capture spent on its agents").toBe(0);
   });
 
-  test.concurrent("a killed capture resumes from its checkpoint", async (ctx) => {
+  test.concurrent("a killed capture goes on with the same piece, from what it kept", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = captureProject(e2e);
     const before = { codebase: snapshot(join(project.dir, CODEBASE), ["plain"]), project: snapshot(project.dir, [CODEBASE, ".turri"]) };
+    const map = join(project.dir, CODEBASE, "plain", ".turri", "capture", "map.md");
     const first = await e2e.start(project, ["capture", CODEBASE]);
     let exited = false;
     void first.running.done.then(() => (exited = true));
 
-    // Killed once the survey - the first agent's answer - is checkpointed.
-    await waitUntil(() => exited || readState(project)?.survey !== undefined, { timeoutMs: 30 * 60_000, everyMs: 500, signal: ctx.signal });
-    if (exited) {
-      await e2e.note("the capture ended before its survey was checkpointed: nothing to resume");
+    // Killed part-way: a minute after the harness wrote the map and briefed the agent - well before a capture of the
+    // fixture ends, some three minutes in. The agent gives its plan when it likes, so that is no mark to wait for.
+    await waitUntil(() => exited || existsSync(map), { timeoutMs: 10 * 60_000, everyMs: 500, signal: ctx.signal });
+    await waitUntil(() => exited, { timeoutMs: 60_000, everyMs: 500, signal: ctx.signal });
+    const endedByItself = exited;
+    if (!endedByItself) first.running.signal("SIGKILL");
+    await first.ended;
+    const killed = readPieces(project);
+    if (endedByItself || killed?.pieces.at(-1)?.done !== undefined) {
+      await e2e.note("the capture ended before it could be killed part-way: nothing to go on with");
       return;
     }
-    first.running.signal("SIGKILL");
-    await first.ended;
-    const checkpoint = readState(project);
+    ctx.expect.soft(killed?.pieces.length, "the killed capture recorded no piece").toBe(1);
 
+    // Run again, alone: the piece stopped is gone on with - the same one, not a new piece.
     const second = await e2e.turri(project, ["capture", CODEBASE], { heavy: true, happyPath: true });
-    const resumed = readState(project);
-    ctx.expect.soft(resumed?.started, "the capture started over instead of resuming its checkpoint").toBe(checkpoint?.started);
-    ctx.expect.soft(
-      (resumed?.survey?.parts ?? []).map((part) => part.name),
-      "the resumed capture surveyed the codebase again, into other parts",
-    ).toEqual((checkpoint?.survey?.parts ?? []).map((part) => part.name));
+    const resumed = readPieces(project);
+    ctx.expect.soft(resumed?.pieces.map((piece) => piece.started), "the capture started a new piece instead of going on with the one killed").toEqual(killed?.pieces.map((piece) => piece.started));
     await expectCaptureKept(ctx.expect, e2e, project, second, before);
     e2e.expectWithinBudget();
   });
@@ -89,7 +95,7 @@ describe("turri capture", () => {
     if (tip === undefined) return;
     const chain = { plainFile: tip, modules: chainOf(plain.dir, tip) };
     const { outcome } = await e2e.regenerateAndCheck(plain, [tip], chain, { before: e2e.snapshot(plain) });
-    if (outcome === "completed") await expectConformanceTested(ctx.expect, plain, chain);
+    if (outcome === "completed" && capturedScenarios(plain.dir)) await expectConformanceTested(ctx.expect, plain, chain);
     e2e.expectWithinBudget();
   });
 });

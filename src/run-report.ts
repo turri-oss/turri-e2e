@@ -42,6 +42,8 @@ export interface RunReport {
     codebases: string[];
   };
   spec_gaps?: Array<{ module: string | null; pulse: number | null; pulse_id: string; landed: boolean; question: string; assumption: string }>;
+  /** Each testing script a pulse failed on that turri repaired, unattended (the core's docs/headless.md). */
+  script_repairs?: Array<{ module: string | null; pulse: number | null; pulse_id: string; landed: boolean; files: string[]; what_was_wrong: string; what_changed: string }>;
   build_dir_export?: { exported: boolean; dir: string; module?: string; commit?: string; files?: number; why?: string } | null;
   /** Where the pulses' and agents' logs are kept - null outside debug mode, where none are. */
   logs?: { jobs_dir: string; debug_dir: string; sessions_dir: string } | null;

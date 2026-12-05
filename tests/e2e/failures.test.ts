@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, test } from "vitest";
@@ -6,7 +7,7 @@ import { useE2E } from "../../src/e2e.ts";
 import { expectExport, expectNothingRunning, expectPromisesKept, type Chain } from "../../src/invariants.ts";
 import { listFiles, writeFile } from "../../src/project.ts";
 import { lineage } from "../../src/read.ts";
-import { expectNothingLanded, pulseUnderWay } from "./shared.ts";
+import { expectNothingLanded, expectScriptRepaired, pulseUnderWay } from "./shared.ts";
 
 /**
  * Failures made on purpose. The promises for a run that failed - its work rolled back whole, why it failed kept, an
@@ -37,31 +38,34 @@ describe("failures on purpose", () => {
     expectNothingLanded(e2e, project, run);
   });
 
-  test.concurrent("unit tests that can never pass fail the pulse, rolled back whole", async (ctx) => {
+  test.concurrent("a unit testing script that fails whatever the code is is repaired, unattended, and the pulse runs again", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = e2e.project("cli", { "turn-limit": 120 });
     writeFile(project, UNIT_SCRIPT, ["#!/usr/bin/env bash", 'echo "tests/test_e2e.py::test_always FAILED - this unit testing script fails whatever the code is"', 'echo "1 failed in 0.01s"', "exit 1", ""].join("\n"));
-    const before = e2e.snapshot(project);
+    // With no front end, nobody can fix the script: turri has it repaired and runs the pulse again (docs/headless.md).
+    const repairable = ["test_scripts", "config.turri.yaml"];
+    const before = e2e.snapshot(project, repairable);
+    const config = readFileSync(join(project.dir, "config.turri.yaml"), "utf8");
     const run = await e2e.regenerate(project, ["tally.plain"], { happyPath: false });
-    // The debugger may find the script fails whatever the code is, and stop the pulse as the environment's.
-    await expectPromisesKept(ctx.expect, project, run, TALLY, { before, expect: { environmentError: "allowed" } });
-    expectNothingLanded(e2e, project, run);
-    ctx.expect.soft(run.view?.pulses.some((pulse) => pulse.finished?.status === "failed" || pulse.finished?.status === "stopped"), "no pulse failed").toBe(true);
+    await expectPromisesKept(ctx.expect, project, run, TALLY, { before, mayWrite: repairable, expect: { environmentError: "allowed" } });
+    expectScriptRepaired(e2e, project, run, config, /^test_scripts\/run_unittests[^/]*\.sh$/);
   });
 
-  test.concurrent("a unit testing script that outruns its time limit is killed, and the pulse stops", async (ctx) => {
+  test.concurrent("a unit testing script that outruns its time limit is killed, and repaired, unattended", async (ctx) => {
     const e2e = useE2E(ctx);
     const project = e2e.project("cli");
     writeFile(project, UNIT_SCRIPT, ["#!/usr/bin/env bash", 'echo "===== the unit tests: waiting for something that never comes ====="', "sleep 600", "exit 0", ""].join("\n"));
-    const before = e2e.snapshot(project);
+    const repairable = ["test_scripts", "config.turri.yaml"];
+    const before = e2e.snapshot(project, repairable);
+    const config = readFileSync(join(project.dir, "config.turri.yaml"), "utf8");
     const run = await e2e.regenerate(project, ["tally.plain"], { happyPath: false, env: { TURRI_COMMAND_TIMEOUT: "30" } });
-    // A suite that needs more time than a test run may take stops the pulse as the environment's: no agent can give it that.
-    await expectPromisesKept(ctx.expect, project, run, TALLY, { before, expect: { environmentError: "allowed" } });
-    expectNothingLanded(e2e, project, run);
+    await expectPromisesKept(ctx.expect, project, run, TALLY, { before, mayWrite: repairable, expect: { environmentError: "allowed" } });
     ctx.expect.soft(
       run.entries.some((entry) => entry.kind === "script.run" && entry.timedOut),
       "no script run is recorded as timed out",
     ).toBe(true);
+    // A script that waits on nothing, at fault whatever the code: repaired, as one that fails whatever the code is.
+    expectScriptRepaired(e2e, project, run, config, /^test_scripts\/run_unittests[^/]*\.sh$/);
   });
 
   test.concurrent("Ctrl-C mid-pulse rolls the pulse back, starts nothing more, and the run ends", async (ctx) => {
