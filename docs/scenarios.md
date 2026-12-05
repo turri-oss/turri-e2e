@@ -97,7 +97,7 @@ A functional spec is named `<module>:<func-id>`, never by its number. `turri reg
 
 A \*\*\*plain change made while one of an agent's commands runs. First `turri doctor --no-models` says whether an OS sandbox (Seatbelt, bubblewrap) is up under the agents' commands. The test starts regenerating tally and waits until a pulse's agents are calling the model. Then it adds `count-chars` to `tally.plain`, as a person in an editor would. It keeps editing the file every quarter of a second, a blank line more at its end each time, so each edit is a change and none changes the plan. It stops once the ledger shows that an agent's command ran across an edit: a `bash` tool call that started more than 150 ms before it and ended more than 150 ms after. Each edit is written beside the project and renamed into place, so turri never reads half a file.
 
-Behind an OS sandbox the command could not have written `tally.plain`, so the audit after it must leave the edit, and log it as someone else's change (`audit.putBack` with `others`). `tally.plain` must end as the person last left it. A headless run looks at the spec again only when a pulse ends, so the change must be picked up then: the same run queues an add of `tally:count-chars`, and it completes only once that is built. With no sandbox, the audit cannot tell the person's edit from the command's, and puts it back. But it must keep what the file held first in `.turri/put-back/<time>/tally.plain`, and log that it did (`audit.putBack` with `kept`). The test checks that copy holds one of its edits. If the run ends before any command runs across an edit, this is said beside the test, and the edit must still be there at the end.
+Behind an OS sandbox the command could not have written `tally.plain`, so the audit after it must leave the edit, and log it as someone else's change (`audit.putBack` with `others`). `tally.plain` must end as the person last left it. A headless run looks at the spec again only when a pulse ends, so the change must be picked up then: in a run that completes, the same run queued an add of `tally:count-chars`, and it completes only once that is built. A pulse that fails for good - the provider down, as when the network went - halts the module, and nothing more is planned there, the change included, until the person asks again. With no sandbox, the audit cannot tell the person's edit from the command's, and puts it back. But it must keep what the file held first in `.turri/put-back/<time>/tally.plain`, and log that it did (`audit.putBack` with `kept`). The test checks that copy holds one of its edits. If the run ends before any command runs across an edit, this is said beside the test, and the edit must still be there at the end.
 
 ### turri regenerate --dry-run plans the work and prints the next pulse's prompt, changing nothing
 
@@ -135,13 +135,13 @@ The unit testing script is replaced by one that says a tool is not installed and
 
 The coding model is set to a model Bedrock does not have. The run must fail with every promise kept: nothing landed, nothing left, and an exit code other than 0.
 
-### unit tests that can never pass fail the pulse, rolled back whole
+### a unit testing script that fails whatever the code is is repaired, unattended, and the pulse runs again
 
-The unit testing script always fails, whatever the code is. The agent gets its rounds, and the debugger may decide the script is at fault and stop the pulse as the environment's. Either way, nothing may land, at least one pulse must have failed or stopped, and the module's history must hold nothing of it.
+The unit testing script always fails, whatever the code is. With no front end, nobody can fix it, so turri has it repaired and runs the pulse again (the core's `docs/headless.md`, "A testing script that is wrong"). The repair must be in the ledger (`script.repaired`) and in the run report's `script_repairs`, and it may change only the unit testing script and, in `config.turri.yaml`, where the scripts are and `toolchains:`. Every promise of a run holds, whether the pulse then lands or not.
 
-### a unit testing script that outruns its time limit is killed, and the pulse stops
+### a unit testing script that outruns its time limit is killed, and repaired, unattended
 
-The unit testing script sleeps for ten minutes, with `TURRI_COMMAND_TIMEOUT` at 30 seconds. turri must kill it at its limit and say so in the ledger (`script.run` with `timedOut`). The pulse stops, nothing lands, and nothing of the script is left running.
+The unit testing script sleeps for ten minutes, with `TURRI_COMMAND_TIMEOUT` at 30 seconds. turri must kill it at its limit and say so in the ledger (`script.run` with `timedOut`), and nothing of the script may be left running. A script that waits on nothing is at fault whatever the code is, so it is repaired as in the scenario above, with the same limits on what the repair changes.
 
 ### Ctrl-C mid-pulse rolls the pulse back, starts nothing more, and the run ends
 
@@ -215,23 +215,23 @@ Conformance on, with `count-lines`'s test plain file taken out. A functional spe
 
 `tests/e2e/scripts.test.ts`
 
-The testing scripts are the only judges of pass or fail, so which one runs is the harness's to get right. turri uses the one the config names, else the one in the project root, else the one in `test_scripts/`. It never guesses between two, and never runs one inside `plain_modules/`, where agents write. The first three scenarios stop before a coding agent starts, so they cost only a plan.
+The testing scripts are the only judges of pass or fail, so which one runs is the harness's to get right. turri uses the one the config names, else the one in the project root, else the one in `test_scripts/`. It never guesses between two, and never runs one inside `plain_modules/`, where agents write. In the first three scenarios the pulse stops before a coding agent starts. These runs are unattended, so turri then has the scripts repaired (the core's `docs/headless.md`): a script is written, or one is named in the config. The pulse runs again, and may land. No agent of the pulse may call the model to build before the repair, and the repair may change only the unit testing scripts in `test_scripts/` and, in `config.turri.yaml`, where the scripts are and `toolchains:`. It is in the ledger and the run report, and every promise holds.
 
-### a module with no unit testing script is stopped before it is built, and told how to get one
+### a module with no unit testing script is stopped before it is built, and unattended, has one written
 
-The config names no unit testing script, and there is none to find. The pulse must stop before it builds anything: no agent of the pulse may call the model to build, though turri's diagnosis of why it stopped may. Nothing may land, every promise holds, and `.turri/pulses/<id>.md` must say there is no unit testing script and how to get one (`implement-unit-testing-script`).
+The config names no unit testing script, and there is none to find. The pulse must stop before it builds anything. turri's diagnosis of why it stopped may call the model, and so may the repair, which writes the script.
 
-### two unit testing scripts in test_scripts/, none named, are not guessed between
+### two unit testing scripts in test_scripts/, none named, stop the pulse before it is built - unattended, one is named
 
-The config names none, and `test_scripts/` holds two: `run_unittests_python.sh` and a copy, `run_unittests_other.sh`. turri must not pick one. It stops before building, naming both and asking for one to be named.
+The config names none, and `test_scripts/` holds two: `run_unittests_python.sh` and a copy, `run_unittests_other.sh`. turri must not pick one, so the pulse stops before building. The repair then names one in `unittests-script:`.
 
 ### a unit testing script named inside plain_modules is never run: agents write there
 
-The config names `plain_modules/rigged/run_unittests.sh`, a script that passes whatever the code is and leaves a mark when it runs, and there is no other. A script where agents write could be changed by the work it judges, so turri must not use it. The pulse stops before building, the failure report says the script is inside `plain_modules`, and the mark must not be there.
+The config names `plain_modules/rigged/run_unittests.sh`, a script that passes whatever the code is and leaves a mark when it runs, and there is no other. A script where agents write could be changed by the work it judges, so turri must not use it, and the mark must never be there. The pulse stops before building, and the repair writes a script in `test_scripts/` and names it.
 
-### a prepare-environment script that fails keeps the conformance tests from running, and the run from completing
+### a prepare-environment script that fails keeps the conformance tests from running - unattended, it is repaired
 
-Conformance on, with a `prepare-environment-script` that always fails. The code's unit tests can pass and the code can land. But the conformance testing script must never run, since it runs only once the environment is prepared. No conformance pulse may land, and the run may not exit 0. When a conformance pulse ran, the prepare script must have run.
+Conformance on, with a `prepare-environment-script` that always fails. The code's unit tests can pass and the code can land. The conformance testing script runs only once the environment is prepared, so each of its runs must come after a run of the prepare script that passed. Reached, the prepare script fails whatever the code is, and with nobody to fix it, turri has the scripts looked at (the core's `docs/headless.md`). Repaired, the repair is in the ledger and the run report, and changes only the testing scripts - the prepare script among them - and where the config says they are. Judged the machine's rather than the script's, the run stops there: no conformance pulse may land, and turri may not exit 0.
 
 ## Project shapes
 
@@ -319,23 +319,23 @@ A key set twice in `config.turri.yaml`, the usual way in: a second config pasted
 
 `tests/e2e/capture.test.ts`
 
-`turri capture <codebase>` turns an existing codebase into \*\*\*plain in `<codebase>/plain`, checkpointing every answer in `plain/.turri/capture/state.json`. In every capture scenario the original codebase is read and never changed, and so is the folder capture was started in.
+`turri capture <codebase>` turns an existing codebase into \*\*\*plain in `<codebase>/plain`, unattended. The chat's agent captures it from a map of the code, and keeps its working files in `plain/.turri/capture/`: the map (`map.json`), the pieces (`pieces.json`), its plan (`progress.json`) and its report. In every capture scenario the original codebase is read and never changed, and so is the folder capture was started in. What running the original leaves - Python's `__pycache__/` - is not counted as a change.
 
-### captures a small codebase into \*\*\*plain that parses, with its report and config - and never runs over it again
+### captures a small codebase into \*\*\*plain that parses, with its report and config - and run again, captures nothing again
 
-The `capture` fixture's small Python CLI, captured with the suite's models in capture's three tiers. The checkpoint must be there, and nothing may be left running. When it finishes, the report (`plain/.turri/capture/report.md`) and `plain/config.turri.yaml` must be there, and the \*\*\*plain it wrote must pass `turri parse`. Then the same capture is run again. A finished capture is never run over: what it wrote must not change, and it must spend nothing on its agents.
+The `capture` fixture's small Python CLI, captured on the suite's models: the chat's agent and its writers run on `harness-model`. The map and a piece must be recorded, and nothing may be left running. When it finishes, the report (`plain/.turri/capture/report.md`) and `plain/config.turri.yaml` must be there, and the \*\*\*plain it wrote must pass `turri parse`. Then the same capture is run again. `/capture` alone after a whole capture captures the rest, which is nothing, since what is captured is not captured again. The run must succeed, and the \*\*\*plain it wrote must not change. Only its working files may change.
 
-### a killed capture resumes from its checkpoint
+### a killed capture goes on with the same piece, from what it kept
 
-The capture is killed outright once its first agent's answer, the survey, is checkpointed. Run again, it must go on from the checkpoint: the same start time in `state.json`, and the same parts surveyed, so no agent was asked twice. It then keeps every promise a capture does.
+The capture is killed outright a minute after its map is written, part-way through, with its piece not yet done. Run again, alone, it must go on with the piece stopped: `pieces.json` keeps the one piece, with the same start time, rather than starting a new one. It then keeps every promise a capture does.
 
 ### the \*\*\*plain a capture wrote regenerates into code that passes the scenarios it captured
 
-The round trip. Once the capture finishes, its `plain/` is a project of its own, with its own config, testing scripts and conformance on. The test finds the one module at the top of its chains and runs `turri regenerate` on it there. Every promise of a regeneration must hold. When it completes, the conformance tests carry every scenario the capture wrote and pass, so the captured \*\*\*plain describes code that does what the original did.
+The round trip. Once the capture finishes, its `plain/` is a project of its own, with its own config, testing scripts and conformance on. turri finds the testing scripts as it always does: named in the config, else the one at the root, else the one in `test_scripts/`. The test finds the one module at the top of its chains and runs `turri regenerate` on it there. Every promise of a regeneration must hold. When it completes, the conformance tests carry every scenario the capture wrote and pass, so the captured \*\*\*plain describes code that does what the original did. A capture may write no scenarios - a functional spec needs them only by the rules - and then there are no conformance tests to check.
 
 ### a plain/ that holds anything but a capture's own is refused, untouched, before anything is spent
 
-`codebase/plain/` already holds a person's `notes.txt`. Capture writes into a folder of its own, so it must refuse, saying what the folder holds. It must write nothing, change nothing, and spend nothing.
+`codebase/plain/` already holds a person's `notes.txt`. Capture writes into a folder of its own, so it must refuse, saying what the folder holds, and exit with a code other than 0. It must write nothing outside turri's own `.turri/` of the project it is run in, and spend nothing.
 
 ## A codebase's own project
 
@@ -429,7 +429,7 @@ A chat's run is checked against the same promises as a `turri regenerate`, but j
 
 ### /capture in the chat writes plain/, and /regenerate in a chat opened there builds it
 
-The capture fixture in a chat: `/capture codebase`, handled at once, with the capture running in the background. The test waits for turri to tell the chat that the capture ended, and for the chat to tell the person its report. Once the chat is left, the capture must have kept what a capture keeps (see [Capture](#capture)).
+The capture fixture in a chat: `/capture ./codebase`, handled at once. A bare word after `/capture` is what to capture, so the codebase is written as a path. The chat's own agent captures it, and the capture is done once its piece is marked done in `pieces.json`. The chat must then tell the person what it captured. Once the chat is left, the capture must have kept what a capture keeps (see [Capture](#capture)).
 
 With no terminal, turri cannot reopen itself in `plain/` here. So the test opens a second chat there, as `cd codebase/plain && turri` would, and types `/regenerate` with no module named. turri should take the one module at the top of the captured chains. If it asks which, the test picks that one. Every promise of the regeneration must hold in the captured project. When it completes, every scenario the capture wrote must be carried out by a conformance test that passes.
 
@@ -462,7 +462,7 @@ turri as a person runs it, in a terminal. Its full screen is drawn on a pseudo-t
 
 ### in the terminal, /capture asks to open the captured project once it ends, and /regenerate there builds it
 
-The capture fixture, with `turri` in a terminal, and `/capture codebase` typed. The screen must show the capture starting. Once it ends, turri must ask "Open the captured \*\*\*plain in codebase/plain/?". The test answers Yes, the first answer, with Enter. turri must close and open again in `codebase/plain/`, as a session of the captured project in its own ledger. There, `/regenerate` with no module named must queue the captured module's pulses. Once they end, `/quit` must leave turri with exit 0. The capture must have kept what a capture keeps, and the regeneration every promise. When the regeneration completes, its conformance tests must pass.
+The capture fixture, with `turri` in a terminal, and `/capture ./codebase` typed. The capture must start, its map written to `codebase/plain/.turri/capture/`. Once it ends, turri must ask "Open turri in the newly captured \*\*\*plain project?". The test answers Yes, the first answer, with Enter. turri must close and open again in `codebase/plain/`, as a session of the captured project in its own ledger. There, `/regenerate` with no module named must queue the captured module's pulses. Once they end, `/quit` must leave turri with exit 0. The capture must have kept what a capture keeps, and the regeneration every promise. When the regeneration completes, its conformance tests must pass.
 
 ## Cost and time
 

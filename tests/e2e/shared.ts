@@ -6,9 +6,8 @@ import { tail } from "../../src/commands.ts";
 import type { E2E, RegenerateRun } from "../../src/e2e.ts";
 import { expectNothingRunning, type Chain } from "../../src/invariants.ts";
 import { waitUntil } from "../../src/processes.ts";
-import { appendConfig, changedFiles, snapshot, type ConfigValue, type Project, type Snapshot } from "../../src/project.ts";
+import { changedFiles, listFiles, snapshot, type ConfigValue, type Project, type Snapshot } from "../../src/project.ts";
 import { chainOf, ledgerRunOf, lineage, moduleDir, runEntries } from "../../src/read.ts";
-import { settings } from "../../src/settings.ts";
 import type { TurriResult } from "../../src/turri.ts";
 
 /** The cli fixture's module: tally, two functional specs, on stdlib/cli/python-argparse. */
@@ -49,6 +48,38 @@ export function expectNothingLanded(e2e: E2E, project: Project, run: RegenerateR
     lineage(project.dir, module).map((commit) => commit.subject).filter((subject) => !subject.startsWith("the module as turri found it") && !/^pulse \d+ rolled back/.test(subject)),
     "commits other than the module as found and a rolled-back pulse's notes",
   ).toEqual([]);
+}
+
+/** The config keys a headless script repair may change: where the testing scripts are, and `toolchains:`. */
+const REPAIRABLE_KEYS = /^(unittests-script|conformance-tests-script|prepare-environment-script|toolchains):/;
+
+/** The lines of a config, comments and blank lines left out - each `toolchains:` entry under its key. */
+function configLines(text: string): string[] {
+  return text.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+}
+
+/**
+ * A run with no front end repaired a testing script the pulse failed on, and ran the pulse again (the core's
+ * docs/headless.md, "A testing script that is wrong"): what it changed is only testing scripts in `scripts` and, in
+ * `config.turri.yaml`, where they are and `toolchains:` - never the code, the tests or the ***plain - each repair in the
+ * ledger (`script.repaired`) and in the run report's `script_repairs`. The files it may have changed are left out of
+ * `before` by the caller. Returns how many repairs there were.
+ */
+export function expectScriptRepaired(e2e: E2E, project: Project, run: RegenerateRun, configBefore: string, scripts: RegExp): number {
+  const soft = e2e.ctx.expect.soft;
+  const why = `\n${tail(run.result.output, 25)}`;
+  const repairs = run.entries.flatMap((entry) => (entry.kind === "script.repaired" ? [entry] : []));
+  soft(repairs.length, `the testing script could never pass, and turri repaired none${why}`).toBeGreaterThan(0);
+  const files = repairs.flatMap((repair) => repair.files);
+  soft(files.filter((file) => file !== "config.turri.yaml" && !scripts.test(file)), "the repair changed files that are not the testing scripts").toEqual([]);
+  soft(run.report?.script_repairs?.length, "the run report's script_repairs are not the ledger's").toBe(repairs.length);
+  // In config.turri.yaml, only where the scripts are and toolchains: - what the module is, its models, its limits, kept.
+  const configAfter = existsSync(join(project.dir, "config.turri.yaml")) ? readFileSync(join(project.dir, "config.turri.yaml"), "utf8") : "";
+  const before = configLines(configBefore);
+  const after = configLines(configAfter);
+  const changed = [...before.filter((line) => !after.includes(line)), ...after.filter((line) => !before.includes(line))];
+  soft(changed.filter((line) => !REPAIRABLE_KEYS.test(line) && !/^\s/.test(line)), "the repair changed config.turri.yaml beyond where the testing scripts are and toolchains:").toEqual([]);
+  return repairs.length;
 }
 
 /** Once a pulse is under way - started, its coding agent at work - or false when turri exited first. */
@@ -96,33 +127,31 @@ export function buildingCalls(run: RegenerateRun): number {
 /** The capture fixture's codebase, in its project folder. */
 export const CODEBASE = "codebase";
 
-/** A copy of the capture fixture, capture's three tiers on the suite's models rather than its Opus default. */
+/** A copy of the capture fixture: a project on the suite's models, holding the codebase to capture. */
 export function captureProject(e2e: E2E): Project {
-  const project = e2e.project("capture");
-  appendConfig(
-    project,
-    [
-      "models:",
-      `  capture-exploration: ${JSON.stringify(settings.codingModel)}`,
-      `  capture-analysis: ${JSON.stringify(settings.codingModel)}`,
-      `  capture: ${JSON.stringify(settings.harnessModel)}`,
-    ].join("\n"),
-  );
-  return project;
+  // The chat writes the ***plain on harness-model, its writers too: the capture has no models of its own (docs/capture.md).
+  return e2e.project("capture");
 }
 
-interface CaptureState {
-  started?: string;
-  survey?: { parts?: Array<{ name?: string }> };
+/** A capture's pieces, as turri keeps them in plain/.turri/capture/pieces.json: each one's words, when it started and was done. */
+export interface CapturePieces {
+  codebase?: string;
+  pieces: Array<{ what?: string; started: number; done?: number }>;
 }
 
-export function readState(project: Project): CaptureState | undefined {
-  const file = join(project.dir, CODEBASE, "plain", ".turri", "capture", "state.json");
+/** The pieces of the capture into the codebase's plain/ - none before a capture starts. */
+export function readPieces(project: Project): CapturePieces | undefined {
+  const file = join(project.dir, CODEBASE, "plain", ".turri", "capture", "pieces.json");
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as CaptureState;
+    return JSON.parse(readFileSync(file, "utf8")) as CapturePieces;
   } catch {
     return undefined;
   }
+}
+
+/** Whether the capture's last piece is done - its submit_capture accepted. */
+export function captureDone(project: Project): boolean {
+  return readPieces(project)?.pieces.at(-1)?.done !== undefined;
 }
 
 /** How a capture run in a chat ended, as the chat was told - and the session it ran in. */
@@ -133,10 +162,10 @@ export interface CaptureEnd {
   session: ChatSession;
 }
 
-/** How the capture a chat ran with /capture ended, as turri told it. */
-export function chatCaptureEnd(chat: Chat): CaptureEnd {
-  const shown = chat.shown();
-  return { finished: shown.some((text) => /^Capture finished:/m.test(text)), why: shown.find((text) => /^Capture stopped:/m.test(text)) ?? "it never said it ended", session: chat };
+/** How the capture a chat ran with /capture ended: done once its piece is, as turri records it. */
+export function chatCaptureEnd(chat: Chat, project: Project): CaptureEnd {
+  const finished = captureDone(project);
+  return { finished, why: finished ? "" : `its piece was never done - the chat's last words:\n${chat.said().at(-1) ?? "(none)"}`, session: chat };
 }
 
 /**
@@ -149,19 +178,31 @@ export async function expectCaptureKept(expect: ExpectStatic, e2e: E2E, project:
   const plain = join(project.dir, CODEBASE, "plain");
   soft(result.signal, `capture was ended by ${result.signal}`).toBeNull();
   // The original is read, never changed: outside its plain/, the codebase is as it was - and so is the folder capture ran in.
-  soft(changedFiles(before.codebase, snapshot(join(project.dir, CODEBASE), ["plain"])), "capture changed the codebase outside plain/").toEqual([]);
+  // Running the original to check scenarios on it leaves what running it does - Python's __pycache__/ - and that is no
+  // change to the codebase.
+  const changed = changedFiles(before.codebase, snapshot(join(project.dir, CODEBASE), ["plain"])).filter((change) => !/(^|\/)__pycache__\//.test(change));
+  soft(changed, "capture changed the codebase outside plain/").toEqual([]);
   soft(changedFiles(before.project, snapshot(project.dir, [CODEBASE, ".turri"])), "capture changed the folder it was started in").toEqual([]);
-  soft(readState(project), "no checkpoint in plain/.turri/capture/state.json").toBeDefined();
+  soft(readPieces(project)?.pieces.length, "no piece of the capture recorded in plain/.turri/capture/pieces.json").toBeGreaterThan(0);
+  soft(existsSync(join(plain, ".turri", "capture", "map.json")), "no map of the codebase in plain/.turri/capture/map.json").toBe(true);
   await expectNothingRunning(expect, project, end?.session.sessionPid() ?? result.pid, end?.session.processGroup() ?? result.pid);
   if (!finished) {
     const why = end !== undefined ? end.why : tail(result.output, 10);
-    await e2e.note(`capture did not finish - its checkpoint kept:\n${why}`);
+    await e2e.note(`capture did not finish - its working files kept:\n${why}`);
     return;
   }
   soft(existsSync(join(plain, ".turri", "capture", "report.md")), "the capture finished, and plain/.turri/capture/report.md is not there").toBe(true);
   soft(existsSync(join(plain, "config.turri.yaml")), "the capture finished, and plain/config.turri.yaml is not there").toBe(true);
   const parsed = await e2e.turri(project, ["parse", join(CODEBASE, "plain")]);
   soft(parsed.code, `the ***plain capture wrote does not pass turri parse:\n${tail(parsed.output)}`).toBe(0);
+}
+
+/**
+ * Whether a capture wrote any scenarios - a test plain file in its project's tests/. A capture may write none: a functional
+ * spec needs scenarios only by the rules, and with none, regenerating it writes no conformance tests.
+ */
+export function capturedScenarios(plainDir: string): boolean {
+  return listFiles(join(plainDir, "tests")).some((file) => file.endsWith(".plain"));
 }
 
 /** The modules at the top of the chains of ***plain a capture wrote: each a .plain with functional specs nothing requires. */

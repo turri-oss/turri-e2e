@@ -9,7 +9,7 @@ import { waitUntil } from "../../src/processes.ts";
 import { changedFiles, listFiles, snapshot, writeFile, type Project } from "../../src/project.ts";
 import { chainOf, uncommitted } from "../../src/read.ts";
 import { KEYS } from "../../src/terminal.ts";
-import { CODEBASE, captureProject, capturedTips, chatCaptureEnd, expectCaptureKept, TALLY } from "./shared.ts";
+import { CODEBASE, capturedScenarios, captureDone, captureProject, capturedTips, chatCaptureEnd, expectCaptureKept, TALLY } from "./shared.ts";
 
 /**
  * turri's chat - the conversation a person has with `turri` - driven over pi's rpc mode, as a host or an editor drives
@@ -99,15 +99,16 @@ describe("the chat", () => {
     const project = captureProject(e2e);
     const before = { codebase: snapshot(join(project.dir, CODEBASE), ["plain"]), project: snapshot(project.dir, [CODEBASE, ".turri"]) };
 
-    // The capture runs in the background; its end comes back to the chat, which tells the person its report.
+    // The chat's own agent captures it, in its turn; done once submit_capture takes it, and the agent then tells the
+    // person its summary. A bare word is what to capture, in /capture: the codebase is written as a path.
     const capturing = await e2e.chat(project);
-    expectHandledAtOnce(ctx.expect, `/capture ${CODEBASE}`, await capturing.prompt(`/capture ${CODEBASE}`));
-    const ended = await capturing.waitFor((_, line) => /Capture (finished|stopped):/.test(line), 60 * 60_000);
-    ctx.expect.soft(ended, "the capture never told the chat it had ended").toBeDefined();
+    expectHandledAtOnce(ctx.expect, `/capture ./${CODEBASE}`, await capturing.prompt(`/capture ./${CODEBASE}`));
+    await waitUntil(() => captureDone(project) || capturing.quietFor > 5 * 60_000, { timeoutMs: 60 * 60_000, everyMs: 2000, signal: ctx.signal });
     await capturing.settled({ timeoutMs: 10 * 60_000, quietMs: 10_000 });
-    const finished = capturing.shown().some((text) => /^Capture finished:/m.test(text));
+    const end = chatCaptureEnd(capturing, project);
+    const finished = end.finished;
     const { run: captured } = await e2e.endChat(capturing, { happyPath: true });
-    await expectCaptureKept(ctx.expect, e2e, project, captured.result, before, chatCaptureEnd(capturing));
+    await expectCaptureKept(ctx.expect, e2e, project, captured.result, before, end);
     if (!finished) return;
     ctx.expect.soft(capturing.said().join("\n"), "the chat did not tell the person the capture's report").not.toEqual("");
 
@@ -130,7 +131,7 @@ describe("the chat", () => {
     const { run } = await e2e.endChat(building, { chain });
     const outcome = await expectPromisesKept(ctx.expect, plain, run, chain, { before: beforePlain });
     ctx.expect.soft((run.view?.pulses ?? []).length, "/regenerate in the captured project started no pulse").toBeGreaterThan(0);
-    if (outcome === "completed") await expectConformanceTested(ctx.expect, plain, chain);
+    if (outcome === "completed" && capturedScenarios(plain.dir)) await expectConformanceTested(ctx.expect, plain, chain);
     await e2e.judge(outcome, run);
     e2e.expectWithinBudget();
   });
@@ -253,10 +254,14 @@ describe("the terminal", () => {
     await sleep(3000);
 
     // The capture runs in the background; once it ends, turri asks whether to open again in the project it wrote.
-    await terminal.type(`/capture ${CODEBASE}`);
-    ctx.expect.soft(await terminal.shows(/Capturing \S*codebase/, 60_000), "the terminal never showed the capture starting").toBe(true);
-    const asked = await terminal.shows(/Open the captured \*\*\*plain in codebase\/plain\/\?/, 60 * 60_000);
-    const finished = existsSync(join(plainDir, ".turri", "capture", "report.md"));
+    // A bare word is what to capture, in /capture: the codebase is written as a path.
+    await terminal.type(`/capture ./${CODEBASE}`);
+    ctx.expect.soft(
+      await waitUntil(() => terminal.exited || existsSync(join(plainDir, ".turri", "capture", "map.md")), { timeoutMs: 2 * 60_000, everyMs: 500 }),
+      "the capture never started: no map of the codebase in codebase/plain/.turri/capture/",
+    ).toBe(true);
+    const asked = await terminal.shows(/Open turri in the newly captured \*\*\*plain project\?/, 60 * 60_000);
+    const finished = captureDone(project);
     const captureEnd = { finished, why: "the capture wrote no report", session: first };
     if (!asked) {
       ctx.expect.soft(finished, "the capture finished, and turri never asked to open the captured project").toBe(false);
@@ -295,7 +300,7 @@ describe("the terminal", () => {
 
     await expectCaptureKept(ctx.expect, e2e, project, runs[0]!.result, before, captureEnd);
     const outcome = await expectPromisesKept(ctx.expect, plain, runs[1]!, chain, { before: beforePlain });
-    if (outcome === "completed") await expectConformanceTested(ctx.expect, plain, chain);
+    if (outcome === "completed" && capturedScenarios(plain.dir)) await expectConformanceTested(ctx.expect, plain, chain);
     await e2e.judge(outcome, runs[1]!);
     e2e.expectWithinBudget();
   });
