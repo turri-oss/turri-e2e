@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { comparablePath, processTable, processTree, WINDOWS } from "./windows.ts";
 
 /**
  * What runs on this machine, as turri leaves it. Each turri records the process groups it starts in
@@ -38,9 +39,9 @@ export function pidAlive(pid: number): boolean {
   }
 }
 
-/** Whether anything is left in a process group. */
+/** Whether anything is left in a process group - on Windows, which has none, in the process tree of its pid. */
 export function groupAlive(group: number): boolean {
-  if (process.platform === "win32") return false;
+  if (WINDOWS) return processTree(group).length > 0;
   try {
     process.kill(-group, 0);
     return true;
@@ -51,6 +52,12 @@ export function groupAlive(group: number): boolean {
 
 /** Every process whose command line names `path` - a server, a test run or an agent's command left behind in a project. */
 export function processesNaming(path: string): string[] {
+  if (WINDOWS) {
+    const named = comparablePath(path);
+    return processTable()
+      .filter((found) => found.pid !== process.pid && comparablePath(found.command).includes(named))
+      .map((found) => `${found.pid} ${found.command}`);
+  }
   const listed = spawnSync("ps", ["-A", "-ww", "-o", "pid=,command="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
   if (listed.status !== 0) return [];
   return listed.stdout

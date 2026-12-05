@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { plainText } from "./turri.ts";
+import { killTree, WINDOWS } from "./windows.ts";
 
 export interface CommandResult {
   code: number | null;
@@ -14,7 +15,7 @@ export interface CommandResult {
 
 /**
  * Run a command that is not turri - a testing script, the built tool - without blocking the other tests of the file,
- * in a process group of its own, killed whole when it takes longer than `timeoutMs`.
+ * in a process group of its own - on Windows, its process tree - killed whole when it takes longer than `timeoutMs`.
  */
 export function runCommand(
   command: string,
@@ -22,7 +23,7 @@ export function runCommand(
   options: { cwd: string; log?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv; signal?: AbortSignal },
 ): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: options.cwd, env: options.env ?? process.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn(command, args, { cwd: options.cwd, env: options.env ?? process.env, stdio: ["ignore", "pipe", "pipe"], detached: !WINDOWS, windowsHide: true });
     let output = "";
     let stdout = "";
     let timedOut = false;
@@ -36,6 +37,10 @@ export function runCommand(
     child.stdout.on("data", (chunk: Buffer) => take(chunk, true));
     child.stderr.on("data", (chunk: Buffer) => take(chunk, false));
     const killGroup = () => {
+      if (WINDOWS) {
+        if (child.pid !== undefined) killTree(child.pid);
+        return;
+      }
       try {
         if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
       } catch {

@@ -93,8 +93,9 @@ describe("failures on purpose", () => {
   });
 
   // SIGTERM and SIGHUP leave at once, what its agents started stopped with it - the report written, the code exported.
+  // Windows has neither: there a process is terminated outright, which "a turri killed outright" covers.
   for (const signal of ["SIGTERM", "SIGHUP"] as const) {
-    test.concurrent(`${signal} mid-pulse ends the run at once, its report says so, and the next run finishes`, async (ctx) => {
+    test.skipIf(process.platform === "win32").concurrent(`${signal} mid-pulse ends the run at once, its report says so, and the next run finishes`, async (ctx) => {
       const e2e = useE2E(ctx);
       const project = e2e.project("cli");
       const before = e2e.snapshot(project);

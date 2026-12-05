@@ -52,7 +52,8 @@ describe("turri regenerate", () => {
         timeoutMs: 5 * 60_000,
       });
       ctx.expect.soft(ran.code, `hello exited ${ran.code}:\n${tail(ran.output)}`).toBe(0);
-      ctx.expect.soft(ran.stdout, "hello printed something other than exactly hello").toBe("hello\n");
+      // Python writes its lines on Windows as Windows ends them, \r\n.
+      ctx.expect.soft(ran.stdout.replaceAll("\r\n", "\n"), "hello printed something other than exactly hello").toBe("hello\n");
     }
     e2e.expectWithinBudget();
   });

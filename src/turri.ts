@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { consolePidFile, consoleProgram, ctrlC, killTree, readConsolePid, WINDOWS } from "./windows.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -61,7 +62,10 @@ export interface TurriResult {
   args: string[];
   cwd: string;
   pid: number;
-  /** Its exit code - null when a signal ended it. */
+  /**
+   * Its exit code - null when a signal ended it. On Windows, which has no signals, a turri the suite terminated with
+   * SIGKILL or SIGTERM - exit code 1 - is said to have ended by that signal, as it would elsewhere.
+   */
   code: number | null;
   signal: NodeJS.Signals | null;
   /** Standard output and error, as they came, without colour. */
@@ -81,9 +85,12 @@ export interface RunningTurri {
   child: ChildProcess;
   done: Promise<TurriResult>;
   output(): string;
-  /** A signal to turri alone - SIGINT as Ctrl-C, SIGKILL as a turri killed outright. */
+  /**
+   * A signal to turri alone - SIGINT as Ctrl-C, SIGKILL as a turri killed outright. On Windows SIGINT is Ctrl-C typed at
+   * turri's console, and SIGKILL and SIGTERM terminate it; there is no other.
+   */
   signal(signal: NodeJS.Signals): void;
-  /** Everything left in turri's own process group killed - cleanup, after the test has looked. */
+  /** Everything left in turri's own process group - on Windows, its process tree - killed: cleanup, after the test has looked. */
   killGroup(): void;
 }
 
@@ -112,17 +119,30 @@ const TERMINAL_SCRIPT = join(dirname(dirname(fileURLToPath(import.meta.url))), "
 export function startTurri(args: string[], options: StartOptions): RunningTurri {
   const { bin } = turriInstall();
   const started = Date.now();
-  // Detached: a process group of its own, as a turri started from a shell has - what is left in it is turri's.
+  if (options.terminal === true && WINDOWS) throw new Error("A turri in a terminal of its own needs a pseudo-terminal: scripts/terminal.py runs on macOS and Linux only.");
+  // Detached: a process group of its own, as a turri started from a shell has - what is left in it is turri's. Windows has
+  // no process groups: there turri runs on a console of its own, hidden, that Ctrl-C can be typed at.
   const protocol = options.protocol === true || options.terminal === true;
-  const [command, argv] = options.terminal === true ? ["python3", [TERMINAL_SCRIPT, process.execPath, bin, ...args]] : [process.execPath, [bin, ...args]];
+  const pidFile = WINDOWS ? consolePidFile() : undefined;
+  const [command, argv] =
+    options.terminal === true
+      ? ["python3", [TERMINAL_SCRIPT, process.execPath, bin, ...args]]
+      : pidFile !== undefined
+        ? [consoleProgram(), ["run", pidFile, process.execPath, bin, ...args]]
+        : [process.execPath, [bin, ...args]];
   const child = spawn(command, argv, {
     cwd: options.cwd,
     env: turriEnv(options.env),
     stdio: [options.input === undefined && !protocol ? "ignore" : "pipe", "pipe", "pipe"],
-    detached: true,
+    detached: !WINDOWS,
+    windowsHide: true,
   });
   if (child.pid === undefined) throw new Error(`turri ${args.join(" ")} did not start.`);
-  const pid = child.pid;
+  const childPid = child.pid;
+  // turri's own pid, which its ledger names: on Windows the console's program, once it has started it.
+  let turriPid: number | undefined = pidFile === undefined ? childPid : undefined;
+  const pid = (): number => (turriPid ??= readConsolePid(pidFile!, childPid) ?? childPid);
+  let terminatedWith: NodeJS.Signals | undefined;
   if (options.input !== undefined) child.stdin?.end(options.input);
   let output = "";
   const take = (chunk: Buffer) => {
@@ -132,29 +152,41 @@ export function startTurri(args: string[], options: StartOptions): RunningTurri 
   };
   if (!protocol) child.stdout?.on("data", take);
   child.stderr?.on("data", take);
-  if (options.log !== undefined) appendFileSync(options.log, `$ turri ${args.join(" ")}    (in ${options.cwd}, pid ${pid})\n`);
+  if (options.log !== undefined) appendFileSync(options.log, `$ turri ${args.join(" ")}    (in ${options.cwd}, pid ${pid()})\n`);
   const done = new Promise<TurriResult>((resolveDone, reject) => {
     child.on("error", reject);
-    child.on("close", (code, signal) => {
+    child.on("close", (exitCode, exitSignal) => {
+      const [code, signal] = terminatedWith !== undefined && exitCode === 1 ? [null, terminatedWith] : [exitCode, exitSignal];
       if (options.log !== undefined) appendFileSync(options.log, `\n[exit ${code ?? signal}]\n\n`);
-      resolveDone({ args, cwd: options.cwd, pid, code, signal, output, ms: Date.now() - started });
+      resolveDone({ args, cwd: options.cwd, pid: pid(), code, signal, output, ms: Date.now() - started });
     });
   });
   return {
-    pid,
+    get pid() {
+      return pid();
+    },
     child,
     done,
     output: () => output,
     signal: (signal) => {
+      if (WINDOWS) {
+        if (signal === "SIGINT") return ctrlC(childPid);
+        if (signal !== "SIGKILL" && signal !== "SIGTERM") throw new Error(`Windows has no ${signal}: turri can be stopped with Ctrl-C (SIGINT), or terminated (SIGKILL).`);
+        terminatedWith = signal;
+      }
       try {
-        process.kill(pid, signal);
+        process.kill(pid(), signal);
       } catch {
         // Gone already.
       }
     },
     killGroup: () => {
+      if (WINDOWS) {
+        killTree(childPid);
+        return killTree(pid());
+      }
       try {
-        process.kill(-pid, "SIGKILL");
+        process.kill(-childPid, "SIGKILL");
       } catch {
         // Nothing left in it.
       }
