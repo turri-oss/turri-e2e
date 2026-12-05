@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { whenEnded } from "./ended.ts";
 import { plainText } from "./turri.ts";
 import { killTree, WINDOWS } from "./windows.ts";
 
@@ -52,15 +53,14 @@ export function runCommand(
       killGroup();
     }, options.timeoutMs ?? 15 * 60_000);
     options.signal?.addEventListener("abort", killGroup, { once: true });
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code, signal) => {
+    whenEnded(child).then(({ code, signal }) => {
       clearTimeout(timer);
       options.signal?.removeEventListener("abort", killGroup);
       if (options.log !== undefined) appendFileSync(options.log, `\n[exit ${code ?? signal}${timedOut ? ", timed out" : ""}]\n\n`);
       resolve({ code, signal, output, stdout, timedOut });
+    }, (error: unknown) => {
+      clearTimeout(timer);
+      reject(error);
     });
   });
 }

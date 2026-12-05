@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { whenEnded } from "../../src/ended.ts";
 import { waitUntil } from "../../src/processes.ts";
 import { comparablePath, consolePidFile, consoleProgram, ctrlC, killTree, processTree, readConsolePid, WINDOWS } from "../../src/windows.ts";
 
@@ -15,7 +16,7 @@ function onConsole(script: string) {
   const child = spawn(consoleProgram(), ["run", pidFile, process.execPath, "-e", script], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   let output = "";
   child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
-  const ended = new Promise<number | null>((resolve) => child.on("close", (code) => resolve(code)));
+  const ended = whenEnded(child).then(({ code }) => code);
   return { child, pid: readConsolePid(pidFile, child.pid!), ended, output: () => output };
 }
 
@@ -28,6 +29,17 @@ describe.skipIf(!WINDOWS)("Windows' console", () => {
     await waitUntil(() => program.output().includes("up"), { timeoutMs: 30_000, everyMs: 100 });
     ctrlC(program.child.pid!);
     expect(await program.ended).toBe(130);
+  }, 60_000);
+
+  it("sees a program killed outright end, though what it started runs on", async () => {
+    // As a launch leaves its server: started through a shell, its output to a file, running past the program.
+    const program = onConsole(`require("node:child_process").spawn("bash", ["-c", "sleep 60"], { stdio: ["ignore", require("node:fs").openSync(require("node:path").join(require("node:os").tmpdir(), "e2e-console-left.log"), "a"), "ignore"], windowsHide: true }).unref(); ${LISTENING}`);
+    await waitUntil(() => program.output().includes("up"), { timeoutMs: 30_000, everyMs: 100 });
+    const left = processTree(program.pid!).filter((pid) => pid !== program.pid);
+    process.kill(program.pid!, "SIGKILL");
+    const ended = await Promise.race([program.ended.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 15_000))]);
+    for (const pid of left) killTree(pid);
+    expect(ended).toBe(true);
   }, 60_000);
 
   it("finds a program's process tree, and kills it whole", async () => {
