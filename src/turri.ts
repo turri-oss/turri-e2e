@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { whenEnded } from "./ended.ts";
 import { consolePidFile, consoleProgram, ctrlC, killTree, readConsolePid, WINDOWS } from "./windows.ts";
 
 const require = createRequire(import.meta.url);
@@ -153,13 +154,10 @@ export function startTurri(args: string[], options: StartOptions): RunningTurri 
   if (!protocol) child.stdout?.on("data", take);
   child.stderr?.on("data", take);
   if (options.log !== undefined) appendFileSync(options.log, `$ turri ${args.join(" ")}    (in ${options.cwd}, pid ${pid()})\n`);
-  const done = new Promise<TurriResult>((resolveDone, reject) => {
-    child.on("error", reject);
-    child.on("close", (exitCode, exitSignal) => {
-      const [code, signal] = terminatedWith !== undefined && exitCode === 1 ? [null, terminatedWith] : [exitCode, exitSignal];
-      if (options.log !== undefined) appendFileSync(options.log, `\n[exit ${code ?? signal}]\n\n`);
-      resolveDone({ args, cwd: options.cwd, pid: pid(), code, signal, output, ms: Date.now() - started });
-    });
+  const done = whenEnded(child).then(({ code: exitCode, signal: exitSignal }): TurriResult => {
+    const [code, signal] = terminatedWith !== undefined && exitCode === 1 ? [null, terminatedWith] : [exitCode, exitSignal];
+    if (options.log !== undefined) appendFileSync(options.log, `\n[exit ${code ?? signal}]\n\n`);
+    return { args, cwd: options.cwd, pid: pid(), code, signal, output, ms: Date.now() - started };
   });
   return {
     get pid() {
