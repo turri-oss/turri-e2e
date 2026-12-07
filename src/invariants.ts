@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ExpectStatic } from "vitest";
 import { runCommand, tail } from "./commands.ts";
@@ -297,14 +297,32 @@ function configText(project: Project): string {
   return "";
 }
 
-/** Run one of the project's testing scripts, as config.turri.yaml names it, and expect it to pass. */
+/** The names turri runs a testing script by (the core's test-scripts.ts). */
+const SCRIPT_NAMES = { "unittests-script": /^run_unit_?tests[^/]*\.sh$/i, "conformance-tests-script": /^run_conformance_?tests[^/]*\.sh$/i };
+
+/**
+ * A testing script no config names, found as turri finds it: the one so named in the project's folder, else the one in
+ * test_scripts/ - by its path from the project. Two in one place are never guessed between.
+ */
+function foundScript(project: Project, key: keyof typeof SCRIPT_NAMES): string | undefined {
+  for (const folder of [".", "test_scripts"]) {
+    const dir = join(project.dir, folder);
+    if (!existsSync(dir)) continue;
+    const found = readdirSync(dir).filter((name) => SCRIPT_NAMES[key].test(name));
+    if (found.length === 1) return folder === "." ? found[0] : `${folder}/${found[0]}`;
+    if (found.length > 1) return undefined;
+  }
+  return undefined;
+}
+
+/** Run one of the project's testing scripts, as turri finds it - named in its config, else by its name - and expect it to pass. */
 export async function expectScriptPasses(expect: ExpectStatic, project: Project, key: "unittests-script" | "conformance-tests-script", args: string[], what: string, chain?: Chain): Promise<void> {
   // The module's own config file first - or that of a module it requires - then config.turri.yaml, as turri reads them.
   // A project with no config.turri.yaml has its settings in the old config.yaml, read as long as it has none.
   const file = existsSync(join(project.dir, "config.turri.yaml")) ? "config.turri.yaml" : "config.yaml";
   const own = [...(chain?.modules ?? [])].reverse().map((module) => configValue(project, key, `config.turri.${module}.yaml`)).find((value) => value !== undefined);
-  const script = own ?? configValue(project, key, file);
-  expect.soft(script, `${file} names no ${key}`).toBeDefined();
+  const script = own ?? configValue(project, key, file) ?? foundScript(project, key);
+  expect.soft(script, `${file} names no ${key}, and there is no one such script in the project or test_scripts/`).toBeDefined();
   if (script === undefined) return;
   const result = await runCommand("bash", [script, ...args], { cwd: project.dir, log: join(project.root, `${key}-rerun.log`) });
   expect.soft(result.code, `${what} do not pass again (${script} exited ${result.code ?? result.signal}):\n${tail(result.output)}`).toBe(0);

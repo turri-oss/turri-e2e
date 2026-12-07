@@ -44,8 +44,8 @@ Everything comes from the environment.
 
 | | default | |
 | --- | --- | --- |
-| `E2E_HARNESS_MODEL` | `amazon-bedrock/global.anthropic.claude-sonnet-5-5:low` | the planner, and capture's writing tier |
-| `E2E_CODING_MODEL` | `amazon-bedrock/global.anthropic.claude-haiku-5-5:low` | the agents that write code, capture's other tiers, the gate skills |
+| `E2E_HARNESS_MODEL` | `amazon-bedrock/global.anthropic.claude-sonnet-5-5:low` | the planner, and a capture's chat and its writers |
+| `E2E_CODING_MODEL` | `amazon-bedrock/global.anthropic.claude-haiku-5-5:low` | the agents that write code, the gate skills |
 | `E2E_JUDGE_MODEL` | turri's default, the coding model | turri's `judge-model`: the conformance tests' review and the debugger |
 | `E2E_REVIEW` | off | turri's code review once the tests pass (it costs) |
 | `E2E_CONCURRENCY` | 4 | how many runs that call a model go at once, across every test file |
@@ -110,10 +110,10 @@ The results are read through the core's public interface, `@turri-dev/core/proje
 | `regenerate.test.ts` | the basic test, a chain, `hello` run for real, a second run that does nothing, the run report while it runs |
 | `incremental.test.ts` | functional specs changed, deleted, added, renamed, regenerated again by id, and refused by number; a definition changed, an implementation req added; `--from-scratch`; a change made during a run; `--dry-run` |
 | `chain.test.ts` | a change below the tip, `--from-scratch-chain`, a codebase that has to start over |
-| `failures.test.ts` | a missing toolchain, a missing model, tests that never pass, a script past its time limit, Ctrl-C, a second Ctrl-C, SIGTERM, SIGHUP, a refusal |
+| `failures.test.ts` | a missing toolchain, a missing model, a script that fails whatever the code, a script past its time limit, Ctrl-C, a second Ctrl-C, SIGTERM, SIGHUP, a refusal |
 | `kill.test.ts`, `machine.test.ts` | `kill -9` mid-pulse and started again; three turris on one machine |
 | `conformance.test.ts` | conformance on, a scenario changed, a scenario-id and a func-id renamed, `turri conform`, `conform --from-scratch`, a functional spec with no scenarios |
-| `scripts.test.ts` | no unit testing script, two to guess between, one inside `plain_modules`, a prepare script that fails |
+| `scripts.test.ts` | no unit testing script, two to guess between, one inside `plain_modules`, a prepare script that fails - each repaired unattended |
 | `shapes.test.ts` | two stacks, a base folder, a base folder that is not there |
 | `settings.test.ts` | models on the command line, the old `config.yaml`, scripts on a copy, `max-specs-per-pulse: 1`, debug mode, no file named, a project in a folder below |
 | `command-line.test.ts` | what is refused before anything is spent: ***plain or a config that does not parse, an option a command does not take, a build folder that would be overwritten, a model the provider does not have |
