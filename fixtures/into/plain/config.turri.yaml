@@ -1,0 +1,11 @@
+# into: tally built into an application of the person's (`build-into: ..`), the project in its `plain/`. The suite writes
+# the models and review into this file as it copies it.
+module: tally.plain
+build-into: ..
+conformance-tests: false
+mutation-testing: false
+sentinel: false
+launch-after-pulse: false
+testing-scripts-run-on: in-place
+debug: false
+unittests-script: test_scripts/run_unittests_python.sh

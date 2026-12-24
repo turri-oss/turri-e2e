@@ -28,13 +28,28 @@ npm run link -- ../turri-cli ../turri-core     # these are the defaults
 ```bash
 npm test                                   # the suite's own helpers - no model, a few seconds
 npm run e2e                                # every scenario, for real
+npm run e2e -- core                        # original cross-cutting suite, including real model calls
+npm run e2e -- system                      # machine and project readiness, no model
+npm run e2e -- parser                      # language and editor contracts, no model
+npm run e2e -- prompts                     # chat briefs and coding previews, no model
+npm run e2e -- project                     # project discovery, settings and module ownership, no model
+npm run e2e -- context                     # client identity, chat attribution and usage, no model
+npm run e2e -- ledger                      # recording, retention and history, no model
+npm run e2e -- prompts project context ledger  # several library groups in one run
+npm run e2e -- system parser prompts project context ledger  # all six library groups, no model key
 npm run e2e -- -t "chain"                  # the scenarios whose names match
 npm run e2e -- tests/e2e/gates.test.ts     # one file
 ```
 
+Put group names before Vitest options. Library groups on their own skip the provider preflight automatically. Each group includes `<name>.test.ts` and, where present, `<name>.edges.test.ts`. `core` includes every other E2E file. Register a new model-free library in `scripts/e2e.mjs` under its group name.
+
+The library groups use private settings and disposable projects. Some prompt, context and ledger scenarios run a complete CLI regeneration against a loopback HTTP fixture (`tests/e2e/local-pulse.ts`). It supplies deterministic tool calls and usage through pi's documented provider protocol. There is no model behind it. The real shell, tools, unit gate, history, export and cleanup run normally. These runs never count towards the minimum number of paid-model completions. The privacy scenarios use synthetic values only.
+
+With a local Linux Docker engine running, `system` also starts a fresh `node:24-bookworm` container per machine scenario. Docker may pull the image on first use. The containers have networking disabled, mount the same core and a disposable project read-only and are removed on exit. The Docker engine must be able to mount both directories.
+
 A full run takes about half an hour at 6 runs at once and costs about $6.65 on the default models: the 72 command-line scenarios about $3.70, capture's 40% of that, and the 7 chat scenarios about $2.95 - see "Cost and time" in [docs/scenarios.md](docs/scenarios.md).
 
-Before any test spends anything, the global setup runs `turri doctor` with the suite's models, and `turri doctor --no-models` in a copy of each fixture. If doctor marks anything ✗ (a model that does not answer, a toolchain this machine lacks), the suite stops there. `E2E_SKIP_DOCTOR=1` skips it.
+Global setup checks the modules and test plain files in copies of the fixtures, including projects in `plain/`, and runs `turri doctor --no-models` there. Only then does it run `turri doctor` with the suite's models. Invalid fixtures or any ✗ stop the suite. `E2E_SKIP_DOCTOR=1` skips these checks.
 
 At the end it prints a summary: each test, how its runs ended, what they cost, and where a failed test's project was kept. Each test's result is also in `e2e-results/<test>.json`.
 
@@ -50,6 +65,7 @@ Everything comes from the environment.
 | `E2E_REVIEW` | off | turri's code review once the tests pass (it costs) |
 | `E2E_CONCURRENCY` | 4 | how many runs that call a model go at once, across every test file |
 | `E2E_STRICT` | off | a happy-path run that does not complete fails its test |
+| `E2E_DOCKER` | auto | run the Linux machine scenarios when Docker is available; `1` requires them and `0` skips them |
 | `E2E_RERUNS` | 0 | how many times an incomplete happy-path regeneration is run again (turri's own resume) before it is judged |
 | `E2E_MIN_COMPLETED` | 1 | the fewest happy-path runs of the suite that must complete, so a harness that never lands anything fails |
 | `E2E_MAX_COST_USD` | unset | a test whose runs cost more fails; unset, cost is only reported |
@@ -103,10 +119,16 @@ The results are read through the core's public interface, `@turri-dev/core/proje
 
 ## Scenarios
 
-82 tests, each described in prose in [docs/scenarios.md](docs/scenarios.md): what it sets up, what it does to turri, what it checks, and whether it fails today on a bug in turri. In short:
+See [docs/scenarios.md](docs/scenarios.md) for what each scenario sets up, what it does to turri and what it checks. In short:
 
 | file | what it covers |
 | --- | --- |
+| `system` | runtime and executable discovery, version boundaries, script inspection, readiness and Docker checks |
+| `parser` | CLI and SDK diagnostics, graph navigation, Markdown and templates, inheritance, scenario binding, resource failures and cache recovery |
+| `prompts` | chat preparation, rule stability, literal substitutions, nested settings, coding previews and the task received by a provider |
+| `project` | discovery, in-place adoption, relocation, settings limits and edits, legacy migration, test ownership and saved chats |
+| `context` | chat, listener and session lifetimes, usage accounting, secret masking, truncation and cleanup |
+| `ledger` | concurrent writers, retention, recovery, queries, retries, replay and agreement with a real CLI run report |
 | `regenerate.test.ts` | the basic test, a chain, `hello` run for real, a second run that does nothing, the run report while it runs |
 | `incremental.test.ts` | functional specs changed, deleted, added, renamed, regenerated again by id, and refused by number; a definition changed, an implementation req added; `--from-scratch`; a change made during a run; `--dry-run` |
 | `chain.test.ts` | a change below the tip, `--from-scratch-chain`, a codebase that has to start over |
@@ -128,8 +150,8 @@ The results are read through the core's public interface, `@turri-dev/core/proje
 
 Heavy runs go side by side, never one after another.
 
-- **Separate processes.** Each test copies its fixture into a temp folder of its own and runs the `turri` binary there as a child process, in a process group of its own. Tests never open sessions in-process.
-- **A concurrency cap.** Every test is `test.concurrent`, and every file runs in its own worker. A run that calls a model first takes one of `E2E_CONCURRENCY` slots, kept on disk (`src/slots.ts`) so the cap holds across workers. The provider's rate limits and the machine set the cap, not vitest.
+- **Separate processes.** Each test has its own temporary fixture. The CLI runs in a process group of its own. SDK sessions run in a child process (`tests/e2e/host.ts`) with a private turri home and pi folder. The prompt tests use pi's turn preparation without submitting a turn to a provider.
+- **A concurrency cap.** Every test is `test.concurrent`, and every file runs in its own worker. A provider run or SDK session process first takes one of `E2E_CONCURRENCY` slots, kept on disk (`src/slots.ts`) so the cap holds across workers. The provider's rate limits and the machine set the cap, not vitest.
 
 What several turris on one machine share is left shared on purpose:
 
@@ -138,6 +160,8 @@ What several turris on one machine share is left shared on purpose:
 - **Provider quotas:** turri waits out throttling. The cap keeps it from taking over.
 
 ## Writing a test
+
+Before capturing a library, review the promises its users rely on and cover gaps here through the public SDK, the CLI or both. Assert observable outcomes. Require a particular error or wording only when it is part of the contract. Do not import private code, mock internal helpers, require a particular call sequence or assume a regenerated implementation has the original file layout.
 
 ```ts
 test.concurrent("does what turri promises", async (ctx) => {

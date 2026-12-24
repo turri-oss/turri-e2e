@@ -148,7 +148,7 @@ export function committedFiles(projectDir: string, module: string, folder: strin
     .sort();
 }
 
-/** The modules of a spec's requires chain, bottom first, read from each module's frontmatter: the last is the tip. */
+/** The modules of a spec's base chain, bottom first, read from each module's frontmatter: the last is the tip. */
 export function chainOf(projectDir: string, plainFile: string): string[] {
   const seen: string[] = [];
   const visit = (file: string) => {
@@ -161,10 +161,10 @@ export function chainOf(projectDir: string, plainFile: string): string[] {
       // A module not in the project's folder: none of the suite's.
     }
     const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
-    const requires = /^requires:\n((?:\s+-\s+\S+\n?)+)/m.exec(frontmatter)?.[1] ?? "";
-    for (const line of requires.split("\n")) {
-      const required = /^\s+-\s+(\S+)/.exec(line)?.[1];
-      if (required !== undefined) visit(`${required}.plain`);
+    const bases = /^base:\n((?:\s+-\s+\S+\n?)+)/m.exec(frontmatter)?.[1] ?? "";
+    for (const line of bases.split("\n")) {
+      const base = /^\s+-\s+(\S+)/.exec(line)?.[1];
+      if (base !== undefined) visit(`${base}.plain`);
     }
     seen.push(module);
   };

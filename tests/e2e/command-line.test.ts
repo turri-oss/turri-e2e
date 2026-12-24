@@ -51,7 +51,7 @@ describe("the command line", () => {
     await expectRefused(e2e, duplicate, ["parse", "tally.plain"], /count-words[\s\S]*line \d+|line \d+[\s\S]*count-words/, "a func-id given twice");
 
     const missing = e2e.project("cli");
-    editFile(missing, "tally.plain", (text) => text.replace("---\nimport:", "---\nrequires:\n  - nowhere\nimport:"));
+    editFile(missing, "tally.plain", (text) => text.replace("---\nimports:", "---\nbase:\n  - nowhere\nimports:"));
     await expectRefused(e2e, missing, ["parse", "tally.plain"], /nowhere/, "a module required that does not exist");
   });
 

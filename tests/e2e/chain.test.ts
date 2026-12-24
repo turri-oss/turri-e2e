@@ -51,12 +51,12 @@ describe("a chain of modules", () => {
     const e2e = useE2E(ctx);
     const project = e2e.project("chain");
     const requiring = readFileSync(join(FIXTURES, "chain", "app.plain"), "utf8");
-    // First, app on its own: no requires, :Tally: its own.
+    // First, app on its own: no base, :Tally: its own.
     writeFile(
       project,
       "app.plain",
       requiring
-        .replace("requires:\n  - base\n", "")
+        .replace("base:\n  - base\n", "")
         .replace("description: tally - counting the lines of a file too, built on its base.", "description: tally - counting the lines of a file.")
         .replace("***functional specs***", "***definitions***\n\n- :Tally: is the command-line tool `tally`.\n\n***functional specs***"),
     );
@@ -70,9 +70,9 @@ describe("a chain of modules", () => {
     const planned = drift(project.dir, "app.plain");
     const said = await e2e.turri(project, ["drift", "app.plain"]);
     ctx.expect.soft(
-      planned.flatMap((report) => (report.startOver !== undefined ? [{ module: report.module, requires: report.startOver.requires }] : [])),
+      planned.flatMap((report) => (report.startOver !== undefined ? [{ module: report.module, base: report.startOver.base }] : [])),
       `readDrift does not say app has to start over on base: ${JSON.stringify(planned, null, 1).slice(0, 1500)}`,
-    ).toEqual([{ module: "app", requires: ["base"] }]);
+    ).toEqual([{ module: "app", base: ["base"] }]);
     ctx.expect.soft(said.output, "turri drift does not say app has to be regenerated from scratch on base").toMatch(/has to be regenerated from scratch on base\b/);
     const appBefore = hashes(project.dir, "app");
     const before = e2e.snapshot(project);
@@ -80,7 +80,7 @@ describe("a chain of modules", () => {
     // nothing in the ledger: its run report, its exit code and the project say how it ended.
     const stopped = await e2e.regenerate(project, ["app.plain"], { startOver: false, happyPath: false });
     ctx.expect.soft(stopped.result.code, `with no terminal and no --start-over, the run went on:\n${tail(stopped.result.output)}`).toBe(1);
-    ctx.expect.soft(stopped.report?.outcome.modules.map((module) => module.state), "the run report does not say a start over is needed").toContain("start_over_needed");
+    ctx.expect.soft(stopped.report?.outcome.modules?.map((module) => module.state), "the run report does not say a start over is needed").toContain("start_over_needed");
     ctx.expect.soft(stopped.result.output, "the run does not say how to start over").toContain("--start-over");
     ctx.expect.soft(hashes(project.dir, "app"), "app's codebase changed though it was not started over").toEqual(appBefore);
     ctx.expect.soft(uncommitted(project.dir, "app"), "app's codebase has changes nothing committed").toEqual([]);

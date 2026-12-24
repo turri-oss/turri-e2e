@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/cli/python-argparse
 description: counter - a command-line tool that counts the letters of a text.
 ---

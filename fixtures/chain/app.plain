@@ -1,7 +1,7 @@
 ---
-import:
+imports:
   - stdlib/cli/python-argparse
-requires:
+base:
   - base
 description: tally - counting the lines of a file too, built on its base.
 ---

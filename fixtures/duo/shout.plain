@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/cli/typescript-commander
 description: shout - a command-line tool that shouts a text.
 ---

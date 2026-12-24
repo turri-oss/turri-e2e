@@ -378,7 +378,8 @@ export class E2E {
   /** A happy-path run that did not complete: a failure under `E2E_STRICT`, otherwise said beside the test. */
   async judge(outcome: Outcome, run: RegenerateRun): Promise<void> {
     if (outcome === "completed") return;
-    const why = run.report?.outcome.modules.map((module) => `${module.module}: ${module.state}${module.why !== undefined ? ` - ${module.why}` : ""}`).join("; ") ?? "no run report";
+    const result = run.report?.outcome;
+    const why = result?.modules?.map((module) => `${module.module}: ${module.state}${module.why !== undefined ? ` - ${module.why}` : ""}`).join("; ") || result?.error || result?.status || "no run report";
     if (settings.strict) this.ctx.expect.soft(outcome, `the run did not complete (E2E_STRICT): ${why}`).toBe("completed");
     else await this.note(`the run did not complete - turri's promises held: ${why}`);
   }

@@ -21,6 +21,754 @@ The fixtures are in `fixtures/`:
 | `capture` | a small Python codebase to capture: `greet hello <name>` and `greet shout <text>` |
 | `gates` | no \*\*\*plain: four gated skills of the project's own in `.turri/skills/`, one for each of cultivate's gate decisions |
 
+## System
+
+`npm run e2e -- system` runs the system and system edge scenarios without calling a model. The four Docker scenarios each inspect a project in a path containing spaces, from outside the project. Set `E2E_DOCKER=1` to require Docker.
+
+### the runtime check accepts Node 22.19 and later including a newer major with a lower minor
+
+Check the versions on either side of the support boundary, including an older major with a higher minor. The running Node must be recognised and identified.
+
+### readiness counts only blockers and recovers as each is resolved
+
+Remove two missing requirements one at a time. The count falls from two to one, a remaining limitation permits operation, and information alone leaves the host fully ready.
+
+### plain reports keep findings with their remedies and omit obsolete fixes for passing checks
+
+A host's plain-text report conveys both findings for a problematic script, the fixes and the final verdict. It does not recommend installing a tool that already passed.
+
+### the CLI and SDK reject an unmet project runtime and identify the required version without changing files
+
+Require Node 999. Both the SDK and `turri doctor --no-models` identify the unmet requirement, the command exits unsuccessfully and the project's files are intact.
+
+### a project check uses the supplied path without leaking missing tools into another inspection
+
+Inspect the machine and a Go project concurrently with an empty search path. Only the project inspection reports the module's missing Go requirement. The machine reports missing git and bash.
+
+### the CLI and SDK identify the same core and pi from an unrelated project
+
+Ask the SDK for the running versions and run `turri --version` in a fixture. Both must identify the installed core and pi, without pinning a release number or the rest of the banner.
+
+### a host can distinguish limited operation from missing tools without asking a model
+
+A limited check alone permits operation. Ask `doctor` to inspect an environment with an empty path. A missing git must prevent readiness even alongside a limitation, and the plain-text report must convey the problem, remedy and verdict.
+
+### a Node-only path loses git and bash but still satisfies the project runtime
+
+In Docker expose only the Node tools on the search path. The module requiring Node 22 passes even though the shell and version control checks fail.
+
+### a machine with git and bash but no Go reports the missing project toolchain
+
+On the normal Docker image the shell and git pass. The module requiring Go gets a remedy naming Go 1.25.
+
+### an installed but outdated runtime reports both the installed and required versions
+
+Ask for Node 25 on a Node 24 image. The module's diagnostic must identify the installed version and the upgrade needed.
+
+### a missing test command limits a compatible project while commands in comments do not
+
+On the Node 24 image the module passes. Its testing script invokes the absent `mvn` and mentions `pytest` only in a comment. The script gets a limitation naming only the invoked tool.
+
+### independent modules keep separate missing toolchains in the same inspection
+
+Inspect a Go module and a React module with no tools. Each remedy names just the runtime that module needs.
+
+### an absolute missing system command is reported once even behind a conditional
+
+Repeat a missing command after `&&` and on its own. A third command in a comment is ignored.
+
+### a directory named for a tool does not satisfy its requirement or hide a later executable
+
+Try an empty PATH entry, a repeated directory and an executable under a path with spaces and Unicode. Remove the executable and check again.
+
+### a broken command link and a non-executable target recover when the executable bit is set
+
+On POSIX, add a dangling link, supply its target and finally make it executable. Only the last inspection succeeds.
+
+### Windows honours mixed-case Path and custom executable extensions
+
+On Windows, a compiler with a custom extension is found only after that extension joins the supplied `PathExt`.
+
+### one alternative compiler is sufficient for a C++ project
+
+Supply just `clang` after an empty-path inspection. The project no longer needs a compiler.
+
+### the strictest repeated version pin wins independent of order
+
+Use three Node requirements, including minor versions 9 and 12. Reorder them and check that the remedy still requests 12.
+
+### doctor distinguishes equal and newer patch requirements on the installed runtime
+
+Pin exactly the running Node version, then require one patch newer. The report identifies the installed and requested versions.
+
+### toolchain inference reads imported requirements but ignores vocabulary and functional examples
+
+Mention several languages in examples and a template requiring TypeScript, React and npm. The single remedy is Node.
+
+### unrelated prose does not require a Go compiler and a broken module does not suppress its sibling
+
+Inspect a project containing the verb “go”, a broken module and a real Go requirement. Only the latter needs a compiler.
+
+### script inspection finds wrapped commands once and ignores assignments and comments
+
+Use CRLF, assignments, command substitution, `timeout`, `exec` and repeated commands. Check only the missing commands that run.
+
+### a provider probe requires explicit opt-in and either a project or a named override
+
+Ask the SDK whether a probe would run in empty and configured folders, with and without usable model overrides. No probe is sent.
+
+### the Node floor compares major and minor numerically without using the patch
+
+Compare older majors with large minor numbers, two-component versions and the exact minimum.
+
+### an empty report is ready and repeated blockers with the same name are counted separately
+
+Check the empty verdict, then two different problems attributed to one tool. Both details survive in order.
+
+## Parser
+
+`npm run e2e -- parser` runs the parser and parser edge scenarios through the public `@turri-dev/core/plain` entry and `turri parse` on disposable projects without calling a model. Expectations come from the authored examples, not from one parser invocation used to judge another.
+
+### the CLI and SDK bind scenarios by identity and keep later behaviour out of earlier context
+
+Put scenarios in a custom test directory with deliberately misleading file names. The CLI and SDK must report the correct bindings and counts. Each behaviour sees the instructions so far and only its own scenarios. Parsing leaves the project untouched.
+
+### a three-module chain inherits behaviour while imports supply vocabulary and requirements
+
+Build a summary on the word and line counters. Its inherited behaviours identify their original modules in base-first order. A separate import supplies the summary's label and encoding requirement.
+
+### a consumer can use a base's exported concept but cannot depend on its private vocabulary
+
+The editor offers the exported concept with its origin. Changing the consumer to use a private concept must produce an error naming it.
+
+### an editor can navigate a concept to its definition and recover after a circular definition is fixed
+
+Two definitions refer to each other. After the author breaks the cycle the dependency comes first in the parsed context, and a use points back to the definition's original line.
+
+### a host sees edited includes and can request either a code variable or its expanded value
+
+Include a parameterised greeting. Check the value, the unexpanded placeholder and the text after editing only the included file without restarting the host.
+
+### comments and fenced examples cannot introduce phantom behaviours
+
+Parse a CRLF module with a comment and sample Markdown containing apparent headings. The sample remains content, the comment drops out and only real headings start behaviours.
+
+### a missing linked resource can be supplied locally and its removal is visible without restarting
+
+Supply a missing guide in the template folder, override it beside the module and remove both. Check the resolved link, its source line and the return of the missing-file diagnostic.
+
+### link text cannot refer to different files in a behaviour and its scenarios
+
+Give a behaviour and a scenario the same link text with different targets. The diagnostic must identify the shared label and both files.
+
+### the CLI resolves an extra template folder without letting it replace the standard library
+
+Supply a missing import through `--template-dir` with a space in its path. Adding a local module under an already imported `stdlib/` name must be refused.
+
+### a base cannot silently supply the implementation requirements of a new module
+
+An application with only a base and its own behaviour lacks implementation requirements. Adding a stack import fixes it without losing the base.
+
+### invalid behaviour and scenario IDs identify the heading an author must fix
+
+Check that malformed identifiers in a module and a test plain file are diagnosed with their original line and offending text. Correcting both makes the module valid.
+
+### a scenario cannot use an undefined concept even when the module itself is valid
+
+The error names the test file, scenario and missing concept. Using a concept the module defines resolves it.
+
+### a duplicate scenario across files names both files and a corrected scenario joins its behaviour
+
+Create two test plain files in reverse path order with the same scenario ID for one behaviour. The error identifies both. Renaming one scenario makes both available in path order.
+
+### an absent scenario file means untested but an empty section points to the offending line
+
+Start with an untested behaviour. Add an empty acceptance section and check the file, line and error category through the SDK and CLI. Removing the empty file restores validity.
+
+### renaming a behaviour exposes a stale test binding until the test follows it
+
+Rename a functional spec with scenarios. The diagnostic identifies the stale ID and file. Updating the binding restores the graph links in both directions without renaming the file.
+
+### project checks report stray scenarios without treating them as modules
+
+A scenario file outside its module's test folder must be reported with its intended location alongside a passing module. Asking the CLI to parse the scenario file directly points to its module.
+
+### a circular base chain is refused without hiding a valid sibling module
+
+Check a whole project with two mutually dependent modules and one valid sibling. The CLI reports both failures, retains the successful result and writes nothing.
+
+### outdated inheritance and import keys give actionable corrections instead of silently dropping dependencies
+
+Try `requires:` and `import:` in a valid chain. Each diagnostic names both the old key and its replacement. Reverting to the current spelling restores the chain.
+
+### an editor preserves source text and distinguishes scenario headings from literal examples
+
+Reassemble the highlighted source and check the roles visible at the module, identifiers, section heading, concept and literal. No particular token splits or grammar scope names are required.
+
+### a host can trace an expanded diff to the template and module lines the author can edit
+
+A diff combines an imported definition and a resource link. The surviving lines lead to their original files and line numbers, including the link as written. A deleted line has no current destination.
+
+### completion includes the opening colon but never reuses a closing colon
+
+Check the lone colon, a partial name, punctuation, a completed concept and a second unfinished name with its exact offset.
+
+### concept offsets select the right source after an emoji and accented text
+
+Use each returned range to slice the editor's original text. Both repeated names must match and a spaced phrase must not.
+
+### the graph and completion list expose body-only definitions while the memento keeps Markdown
+
+Two concepts share a bullet containing emphasis and a third reference. Both inspection APIs omit the declarations; the parsed context keeps the whole bullet.
+
+### inspection recovers imported and local concepts then explicit exports before dependencies
+
+Break one import and one base. Inspect the remaining definitions in order, checking each origin and excluding the private definition.
+
+### a missing ordinary base names exactly the unresolved module
+
+Assert the error class and message, then supply the missing module and parse again in the same process.
+
+### an unknown section preserves spelling and the full ordered list of allowed headings
+
+Use a mixed-case heading on line three of a CRLF file. Check the full error and absence of a migration suggestion.
+
+### an obsolete functional bullet quotes the body without its marker and offers migration
+
+The old list syntax must produce the diagnostic that lets a host offer conversion, with the original line and body.
+
+### diff locations keep complete section markers and consume repeated lines once
+
+Map additions in two files and three identical diff lines to two source occurrences. The third is unmatched and section markers retain their asterisks.
+
+### a test-file diff header disambiguates identical scenario text in different files
+
+Reverse the input order with two diff headers. Each addition must map to the file named by its header.
+
+### comments and inline literals hide concepts without changing the next real heading
+
+Check text and roles across a quote, inline code, a heading and a live concept.
+
+### a nested resource appearing and disappearing invalidates both cached failure and success
+
+Keep every parent directory in place. Add and remove a nested schema between checks without touching the module or its scenarios.
+
+### a directory in the first resource folder blocks a valid fallback until removed
+
+**Fails today** - Put a directory over a readable template resource. The error should say it must be a file. Removing the directory should immediately reveal the fallback; a local file then wins. The regenerated parser reports a miss and keeps the error after removal.
+
+### a caller cannot poison another parse by mutating a returned tree
+
+Overwrite an item and clear the returned list. A fresh parse must still contain the original source and selected behaviour.
+
+### same-length edits to a nested template invalidate an otherwise unchanged module
+
+Expand a nested include, inspect its unexpanded variable and replace a word with one of equal length. The next selection uses the edit.
+
+### a missing include is ignored in a comment but required when uncommented
+
+Remove the quote marker, observe the missing template and supply it without restarting.
+
+### a scenario-only edit, deletion and recreation are visible without touching its module
+
+Replace an id with another of the same length, delete the file and restore it. Check the exact selected scenarios each time.
+
+### strict scenario completeness cannot contaminate optional parsing or its cache
+
+Require a test file, check the same module with optional binding, then satisfy strict mode.
+
+### the base64 limit applies at 8192 characters and recovery needs no restart
+
+Compare contiguous runs of 8,191 and 8,192 characters. Splitting the latter into two shorter runs restores validity.
+
+### line endings do not change mixed Markdown, nested list indentation or scenario text
+
+Run LF and CRLF examples through the SDK. Compare the rendered list, emphasis, literal fence and multi-paragraph scenario to the authored strings.
+
+### scenario discovery visits sorted files before sorted subdirectories independent of creation order
+
+Create test files out of order in a root and two nested folders. Assert the exact merged scenario order.
+
+### repeating a direct ancestor does not duplicate its inherited behaviours
+
+Name both a module and its base as direct ancestors. Each contributes its own same-named behaviour exactly once.
+
+### scenario links identify the failing file and scenario and recover with a supplied resource
+
+Check the missing target, scenario id and filename in one error, then add the file and confirm the bound scenario count.
+
+### a definition depending on a sub-bullet reference follows that dependency and its independent peers
+
+Put the only reference in a nested bullet. Check dependency order, peer order and the original indentation.
+
+### a deep chain keeps same-named behaviours and scenarios attached to the correct ancestor
+
+Six modules share a functional id and scenario id. Each inherited entry must retain the right owner and expected text, with the tip's scenario separate.
+
+### a diamond import contributes its shared requirements once in dependency order
+
+Two templates import a common requirement. Check the exact sequence of shared, left, right and local bullets.
+
+### an indirect import cycle fails and removing one edge restores the module
+
+Two imports name each other. Remove the back edge and check again without restarting.
+
+### cycle diagnostics distinguish ten cycles from overflow and keep a deterministic first ten
+
+Generate ten and eleven independent concept cycles. Check the count distinction and every numbered path in the first ten.
+
+### an acceptance scenario cannot reuse a conformance id in the same file
+
+Check both heading lines when two sections use the same id.
+
+### an unclosed scenario fence reports its file and closes only on a matching delimiter
+
+A shorter closing fence is literal. Add a matching fence and verify the example heading stays inside the one scenario.
+
+### invalid list directives never silently discard entries and a repaired scalar works
+
+Reject blank entries, numbers, a mapping and incomplete YAML. A scalar import then supplies its requirement.
+
+### template failures report invalid filters and unresolved names before recovery
+
+Vary one include through prohibited input and an undefined variable before providing valid text.
+
+### code_variable ignores explicit names and keeps the filtered value under the first include argument
+
+Filter the second include argument with no name, an alias and a name starting with a digit. As in the handwritten parser, all three use the first argument's name and the second argument's value.
+
+### a custom standard library refreshes reciprocal stack links without classifying shared templates as stacks
+
+Start with an empty catalogue, add a stack, language, shared template and conformance partner, then remove the partner. Check both directions and fresh discovery.
+
+## Prompts
+
+`npm run e2e -- prompts` inspects managed chats, CLI previews and a real coding request to the loopback fixture, without calling an external model.
+
+### the host keeps its preamble, literal surface and final word on the right chat
+
+Supply global guidance, a preamble and a surface containing braces and angle brackets. Check the guidance occurs once, the surface stays literal, the machine lists its TypeScript tools and the host's chat-specific suffix reaches pi.
+
+### rule exclusions and the standard library catalogue refresh in an open chat
+
+Disable rules by filename and an old name. In the same chat, turn the standard library rule off and then restore all rules. Check the stack and its conformance partner disappear and return together, without dropping unrelated rules or duplicating entries.
+
+### turning on conformance changes the next brief without stale instructions
+
+Start with conformance off, then turn it on through the host. Check that the next brief reflects the change and the project module, without stale guidance or unresolved template directives.
+
+### a module preview carries its own requirements, resources and test command but no authoring rules
+
+Preview a module linking a guide with literal template syntax. Check the coding task carries the guide, functional spec, implementation requirement and unit script, but no chat-only guidance or authoring rules. No pulse starts or project file changes outside scratch.
+
+### disabling every rule removes the wrapper and restoring defaults gives the identical ordered block
+
+Compare rule order with the SDK catalogue, turn them all off, then unset the exclusion. The cached prefix must be reproducible byte for byte.
+
+### the published stack catalogue reaches the authoring rule with its conformance partners
+
+Look up every stack through the public SDK and confirm that its name and any paired template reach the standard library rule.
+
+### concurrent prompt preparation respects hidden chat identity and a blank host surface
+
+Prepare turns concurrently in two chats. Check their individual host suffixes, a shared rules block and no invented surface.
+
+### external guidance and review changes refresh the next turn without templating the author's braces
+
+Load global guidance with a byte order mark, replace it with CRLF text containing literal braces and change review. The next turn sees each change once.
+
+### the chat includes neighbouring projects but excludes dependency, build and hidden folders
+
+Add several neighbouring configs and a module override. Only the actual neighbouring project and override appear with their scope.
+
+### in-place and capture-only projects receive distinct testing and destination instructions
+
+Give the two projects different build and script locations. Check the correct conditional branch in each project's section.
+
+### a linked declaration preserves its JSDoc and literal template examples in the coding preview
+
+Link a TypeScript declaration containing braces and markup. Its entire documented signature must survive rendering.
+
+### a named module script takes priority over discoverable scripts in the published preview
+
+Name a script whose filename contains spaces, with a conflicting fallback at the root. Inspect the actual script text in the coding task.
+
+### a missing project toolchain is called out before the chat suggests a stack
+
+Require Node 999. The machine brief must identify the affected module, requirement and shortage.
+
+### a long linked document is shortened with a whole-file reference while short neighbours remain intact
+
+Preview two resources. The large one has a prefix, character count and whole-file reference. The short one's template syntax stays literal.
+
+### the actual coding request carries its task and testing script without chat rules or template notes
+
+Inspect the system instructions the local provider receives. Require the behaviour, id and script; reject leaked authoring rules, template comments and unexpanded controls.
+
+## Project
+
+`npm run e2e -- project` exercises the project SDK, host settings and `turri parse` on disposable projects.
+
+### discovery is read-only and opening a codebase twice keeps the first project
+
+Preview a codebase with no project, then open it with capture options. Its new `plain/` captures from the parent. Opening it again or discovering it from a source folder finds the same project and keeps the files intact.
+
+### an empty folder and a person's occupied plain folder are left alone
+
+Ask to build into an empty folder and then open a folder with unrelated notes in `plain/`. Neither becomes a project or loses files.
+
+### in-place adoption respects existing builds and moves scratch only after adoption
+
+An existing module build prevents a captured project switching to in-place regeneration. Remove the build, try again and check that the codebase now owns scratch, including an earlier file.
+
+### a nearer module-only configuration takes precedence over a parent project
+
+Place just a module config in a nested folder. The SDK finds the nearer project for a file and its containing folder, then falls back to the parent when the config disappears.
+
+### a module inherits its base's testing settings until it gets its own file
+
+Give the base a test root, review policy and different concurrency. The child inherits the root and review but keeps project concurrency. Its own config then replaces the base's layer, leaving the base alone.
+
+### the CLI and SDK report both conflicting base configs and accept an explicit choice
+
+Give two ancestors separate configs. Both checks name the conflict and the tip's remedy. Add the tip's own file and both checks succeed.
+
+### global, project and module config merge lists but keep project ownership and limits local
+
+Layer a private global config under two local ones. Check list order and deduplication, model thinking inheritance and project-only keys. Global paths and module selection cannot redirect the build.
+
+### the first settings write adopts the whole legacy family and a refused edit changes nothing
+
+Start with legacy project and module files. Save a setting and attempt an invalid edit. Check the original files, copied module comments and adopted values, then show that editing the legacy module file no longer matters.
+
+### an invalid setting is distinct from an unset one and a repair is visible immediately
+
+Read a missing limit and an invalid boolean. Only the latter raises `config-invalid`. Fix it on disk and immediately read the new value.
+
+### saving pulse mode supersedes its override while the review override lasts until disposal
+
+Open with two session overrides. Set pulse mode through the host, check its new value takes effect independently, then dispose and read the file's settings again.
+
+### the editor graph follows both directions of imports, bases and concept references
+
+Add a shared definition and use it twice in one functional spec. Check forward and reverse module links, the declaration's body and location, and a single use in each direction.
+
+### moving a test root detaches stale scenarios and the graph links the replacement by identity
+
+Move a module's effective test folder, leaving the old file behind. Its graph node now has an error and no link. The replacement links to the same functional spec with its new scenario and source line.
+
+### the inventory separates templates, modules and misplaced scenarios across changing test roots
+
+Import a local template and bind a scenario. Override the test root for the module and add a scenario there. The inventory lists both files, flags the previous location and identifies the new config.
+
+### a missing base folder warns without creating it and the warning clears when supplied
+
+Name a missing starting folder. The module remains valid and warns about the path. Supply the folder and check again without restarting.
+
+### only a positive environment timeout overrides the project's seconds and the SDK reports milliseconds
+
+In a private process, change the timeout between calls. Fractional seconds work; zero, blank, negative and malformed overrides fall back to the project.
+
+### an edited settings catalogue cannot alter the next host's choices
+
+Mutate both the outer list and a nested options array. Read the catalogue again and check the original choices.
+
+### configured model choices remain distinct from inherited effective skill models
+
+Set separate chat and default roles. An unset coding key reads as absent, while the coding skill inherits a model until given its own.
+
+### one modern module file prevents another tool's legacy project settings from leaking in
+
+Leave only `config.yaml` and a modern module config. Neither the legacy module selection nor its test folder applies.
+
+### a duplicate key invalidates the whole file until repaired and names the second line
+
+Repeat a boolean setting on line three. Even the valid module setting is ignored until the duplicate is removed.
+
+### a partially written module config falls back to the project and recovers atomically
+
+Leave a list open after a valid key. The whole module layer is ignored, restored on repair and dropped on deletion.
+
+### migrating an old key preserves its comment and never touches an unrelated legacy file
+
+Rename the active launch setting while preserving the commented example, inline comment and another tool's file.
+
+### coexisting old and new keys and unknown module keys are diagnosed without rewriting either file
+
+Check the two kinds of banner diagnostics, effective values and unchanged file hashes.
+
+### rapid equal-length changes and caller mutations cannot poison later config reads
+
+Mutate a nested model choice in memory, then replace two equal-length values on disk. Check fresh reads after both operations.
+
+### all numeric settings accept their minimum and reject lower and fractional values without writing
+
+Exercise every numeric setting exposed to a host, including per-role limits. Check the documented floors and exact file contents after each refusal.
+
+### setting and unsetting nested values preserves neighbouring settings and comments
+
+Add a timeout, agent variables and a role turn limit, then unset them. The role's model and thinking level, other roles, dotenv files and comments survive.
+
+### a global module, module-only concurrency and contradictory settings scopes are refused before writing
+
+Try three invalid scopes and check that no global or module file appeared and the project's text did not change.
+
+### explicitly saving review supersedes a conflicting session override
+
+After opening with review enabled, save `false` through the SDK. Both the file and the effective project setting must report `false`.
+
+### a model version suffix survives a separate thinking level and per-role time limit
+
+Use provider ids ending in `:0`. Check the stored id, the separate thinking level and turn limit, and the resulting coding skill choice.
+
+### a module can refine coding effort without replacing the chat model or inherited turn limit
+
+Try overriding the conversation and setting just the coding effort. Only the latter applies; an inherited limit remains distinct from one written in the module.
+
+### a project resolves a relative test root from its directory even when the caller is elsewhere
+
+Put tests in a sibling path with spaces. Check both the absolute test root and portable relative binding reported by the SDK.
+
+### two projects with identical module names retain independent config and scenario inventories
+
+Alternate between two projects. Only one has a test file; returning to it must restore its own scenario count.
+
+### a codebase's unrelated config.yaml survives setting up a captured project
+
+Start with an application configuration at the root. The new turri project goes in `plain/`, preserving the original file.
+
+### a folder of hidden metadata stays empty until it has a real source file
+
+Open a folder containing only `.gitignore`, then add code. Discovery changes its recommendation without writing files.
+
+### a memento-only plain folder is discovered before project setup
+
+Open a codebase with an existing memento and no config. The existing project wins without any file changes.
+
+### a copied project rebinds modules, templates, config and scenarios to its new path
+
+Read the inventory, copy the project and remove the original. Verify every local path and check the relocated module.
+
+### a sibling build destination never moves project scratch into the application
+
+Give a sibling folder a name beginning with the project name. It is a distinct destination, not a containing directory.
+
+### relocating scratch preserves files at both ends of a name collision
+
+Put conflicting files at both roots plus a unique inner file. Only the unique file moves and neither conflicting file is overwritten.
+
+### a child project with its own settings beats the enclosing build destination
+
+Discover the closest project from a source subfolder. Removing the child config reveals the outer in-place project.
+
+### a build destination must exist and be a directory before its warning clears
+
+Try a missing path, a regular file and finally a folder. Verify both diagnostics, preservation of the file and recovery.
+
+### a seed folder conflicts with building in place unless the destination is the captured codebase
+
+Configure two starting points, then use an equivalent relative path for capture and build. Only the latter combination is unambiguous.
+
+### the host enables conformance in the inherited file that actually owns it
+
+Enable the child's tests through the session. The base's file changes, without editing the shared config or creating a child config.
+
+### a template's config never becomes the importing module's config
+
+Give an imported template its own settings. The importer retains the project's test directory and review policy.
+
+### a scenario's warnings follow conformance, requirements and script availability in order
+
+Enable tests, supply test requirements, then supply a script. Each check reports the outstanding step until none remains.
+
+### ambiguous conformance scripts name both candidates until a script is selected
+
+Add two scripts at the root, then name one in the config. Check the warning identifies both and clears on selection.
+
+### scenario files remain distinct from modules when a test root overlaps a module override
+
+Inventory a test root nested inside another. The item binds once and parsing it as a module is refused.
+
+### only a surviving conversation is offered after restart and a missing session is forgotten
+
+Save two conversations, close one and end the process. The latest run offers only the survivor and becomes unavailable when its file is removed.
+
+## Context
+
+`npm run e2e -- context` exercises client and chat attribution and the summaries a host displays.
+
+### reopening without a client restores the core identity in both banner and ledger
+
+Open a named host, dispose it and open a default front end in the same process. Each banner and run reports its own name, version and clone information.
+
+### concurrent chat entries and close events follow their own chat even when another has focus
+
+Send different local entries to two real chats concurrently. Each transcript gets only its own entry. Close the background chat first and check both lifetimes against their chat ids.
+
+### a usage summary includes cache reads and writes and distinguishes free work from no activity
+
+Compare missing, empty, free and paid usage across the unscaled, thousands and millions ranges. Cache reads and writes count towards the total.
+
+### agent summaries keep each role's turns, compactions, spend and model together
+
+Display tallies for three different agents. Check order, singular and plural counts, optional model labels and omitted zero values.
+
+### a truncated tool reply and its full debug output both mask the same credential
+
+Print a synthetic value at both ends of a long output. Check the shortened provider result and the retained full log independently.
+
+### ordinary completion cleans the full copy of a truncated tool output
+
+Produce an output large enough for `read_output`. Without debug mode the retained copy disappears at pulse end.
+
+### raw and encoded agent values are masked before the provider, debug log and ledger see them
+
+Print a synthetic value raw, percent encoded and form encoded. Require the replacement tokens in the provider reply and debug output and search all recorded surfaces for leaks.
+
+### overlapping dotenv values use the longest match and explicit host values win
+
+Pass overlapping values and an overridden dotenv variable. Confirm the shell received the override, the longer match stayed intact and an ordinary two-character word survived.
+
+### a shell sees only opted-in host variables and no unlisted value reaches the provider
+
+Supply two variables to the CLI but allow just one into the agent's environment. Its value is masked and the other is unset.
+
+### a failing shell hides its diagnostic value while retaining the error and exit status
+
+Emit a synthetic secret to stderr and exit 17. Check the masked diagnostic, status and failed tool fact before the pulse completes.
+
+### a value split across shell writes is hidden without losing surrounding output
+
+Write two pieces of a value asynchronously. The provider receives one replacement between the complete prefix and suffix.
+
+### a completed pulse drops temporary transcripts but retains its history outside debug mode
+
+Check that no job, debug or session logs remain, the run report points to none, and the ledger still records the commit.
+
+### a chatless client and a pre-cancelled launch cannot start background work
+
+Check typed refusals for both operations and empty chat, job and launch inventories.
+
+### pending event consumers finish on cancellation and session disposal
+
+Open two asynchronous readers without sending any event. Cancel one and dispose the session; both pending reads finish.
+
+### reopening a saved conversation bills only new activity and closing keeps the new spend
+
+Seed a saved assistant message, restart the host and record more usage. The historical cost remains visible but only the new amount counts towards this session, even after closure.
+
+### closed chats reject old handles and cannot leak into a replacement session
+
+Reject a second simultaneous session. Check idle interruption and decline, close a chat, inspect the stale handle and open a clean session after disposal.
+
+### unsubscribed, cancelled and failing listeners do not disturb another chat observer
+
+Register four listeners, including one that throws. Remove one and cancel another between two messages. The surviving observer still receives both in order.
+
+### exact token thresholds change units and tiny positive charges remain visible
+
+At exactly a thousand and a million cached tokens the host switches units. A positive cost rounding to zero still appears.
+
+## Ledger
+
+`npm run e2e -- ledger` uses live SDK sessions to test writing and retention, then documented JSON lines as historical input for recovery and replay.
+
+### a closed run can be read in order without recording chat contents
+
+Open and close two chats. Verify run boundaries, machine identity, timestamps and sequence order. Compare the raw file to the public reader and check that private messages never reached disk.
+
+### another process compresses the previous run without changing its history
+
+Start a second host after the first exits. Check that the first file is compressed, every prior fact remains readable and the newest run is shown first.
+
+### zero retention prunes closed history but leaves a live writer alone
+
+Start a real session beside a closed archive and a live writer's file with retention disabled. Only the live file's facts remain.
+
+### a blocked ledger warns the host once and both chats still work
+
+Put a regular file where the ledger directory would go. Both chats still receive their messages, the file survives and the host gets one ledger warning.
+
+### a session opened on a non-project leaves no ledger or scratch behind
+
+Open two chats in a folder holding only a person's notes. Confirm that no ledger is created and no files change.
+
+### a project inside its build shares one discoverable ledger with the codebase
+
+Open the `into` fixture's nested project. Its ledger belongs at the codebase root, and discovery lists the owning project just once.
+
+### a host can combine run, job prefix, event kind and inclusive time across archived and current logs
+
+Read interleaved events from two runs in chronological order. Check exact run matching, pulse prefixes, an inclusive timestamp boundary and empty event selection.
+
+### a damaged archive and incomplete JSON lines do not hide valid events or get rewritten
+
+Mix valid entries with a corrupt archive, truncated lines, an unsupported version and an unrelated file. Recover only the valid entries without writing repairs.
+
+### the pulse view recovers the last steered diff, retries and cost without mixing a neighbouring job
+
+Replay two interleaved pulses with a shared id prefix. Check the last diff and its source location, steering count, provider retry, final spend and the unfinished neighbour.
+
+### a ledger claiming success cannot mark an unbuilt module as regenerated
+
+Read drift before adding a historical success, while it is visible in history and after deleting the ledger. The same work is needed throughout.
+
+### two hosts writing one project retain disjoint complete runs and chat identities
+
+Launch two processes against one project, using distinct pi folders. Recover both lifetimes and match each chat only to the run that opened it.
+
+### a positive retention budget prunes the oldest compressed run first
+
+Supply two archives that each fit one megabyte but exceed it together. Start a new session and check that only the newer archive survives alongside it.
+
+### ledger discovery honours its depth limit and ignores dependency and scratch trees
+
+Place real histories at different depths and decoys inside ignored folders. Increasing the depth discovers only the nested project.
+
+### the live ledger and run report count provider usage and retain tool facts rather than bodies
+
+Compare the loopback provider's response count and token totals with both records. A debug transcript contains the command marker while the ledger keeps only the tool outcome.
+
+### an unknown textual kind in a supported ledger version stays readable between recognised events
+
+Keep an unfamiliar v1 event in order in an unfiltered read. A query for two familiar kinds returns only the matching entries.
+
+### a partial last line becomes readable exactly once when its writer finishes
+
+Read during a partial JSON write, then append the final bytes without a newline. Both complete records must now be visible in order.
+
+### real test failure and correction stay on one pulse and only the corrected code lands
+
+Have the local provider first supply incorrect output, then fix it. Require a failed and successful test run in one landed pulse, with no rollback.
+
+### the same pulse id reused by another run keeps each diff and outcome in its own run
+
+Replay a success and failure sharing an id. Each run retains its own latest diff and landing status.
+
+### an earlier pulse preserves every functional case, including same-named behaviours in different modules
+
+Round-trip additions, changes, repeats and removals through a compressed history. A known job is excluded from earlier work.
+
+### non-object JSON lines cannot prevent a host from reading subsequent records
+
+An array, number, null and string precede a valid entry. `readLedger` must skip them and return the valid entry.
+
+### an unfinished run distinguishes queued from interrupted pulses and neither counts as landed
+
+Replay a run cut off after just one of two pulses started. Check their different descriptions and stopped historical status.
+
+### events with the same timestamp keep sequence order and an opt-out hides only the diff
+
+Read a series at one timestamp. The host can hide the diff without losing the most recent version when reopening it.
+
+### a failed pulse keeps retries, last gate round, rollback and separate mutation results
+
+Replay two similar failures, a mutation caught by tests, a failed healer and a rollback. Check the separate counts, final status and cost.
+
+### history pagination skips known pulses before applying the limit across projects
+
+Interleave four runs across two projects, mark the newest known, then ask for two. Check the two visible jobs and remaining count.
+
 ## Regenerating
 
 `tests/e2e/regenerate.test.ts`
@@ -119,7 +867,7 @@ The chain is built, then `count-words` in `base.plain` is changed. Seen from `ap
 
 ### a codebase built without a module it now requires stops a headless run, and --start-over starts it over
 
-`app` is first built on its own, with no `requires`. Then `requires: base` is added. Its code was not built on base, so it has to start over. The drift must say so, both ways: `readDrift` gives app's codebase a `startOver` that requires `base`, and `turri drift` says it "has to be regenerated from scratch on base". A run with no terminal to ask and no `--start-over` must stop: exit 1, a run report that says `start_over_needed` and says how to start over, and app's codebase untouched. A run with `--start-over` then starts it over, and app's lineage keeps the commits it had.
+`app` is first built on its own, with no `base:` directive. Then `base` is added to its `base:` list. Its code was not built on base, so it has to start over. The drift must say so, both ways: `readDrift` gives app's codebase a `startOver` that requires `base`, and `turri drift` says it "has to be regenerated from scratch on base". A run with no terminal to ask and no `--start-over` must stop: exit 1, a run report that says `start_over_needed` and says how to start over, and app's codebase untouched. A run with `--start-over` then starts it over, and app's lineage keeps the commits it had.
 
 ## When things go wrong
 
@@ -354,6 +1102,20 @@ Set up as above, then `turri capture --in-place` before any module is built: the
 ### set up building into the codebase from the first with --in-place
 
 `turri capture --in-place` in the bare codebase: the project is set up saying `build-into: ..`, `capture-from: ..` and `base-folder: base`, and the capture's working folder is at the codebase's root, `.turri/capture/`.
+
+## Building into an application
+
+`tests/e2e/build-into.test.ts`
+
+The `into` fixture is an application of the person's - `NOTES.md` and a `.gitignore` - with its \*\*\*plain project in `plain/`, saying `build-into: ..`: tally, with conformance tests off. The test makes the application a git repository of the person's, with a build output its `.gitignore` keeps out, `dist/bundle.txt`, and builds tally into it with `turri regenerate tally.plain` in `plain/`. These scenarios check their own promises: the invariants are written for `plain_modules/`.
+
+### keeps a code map of where each functional spec's code is, committed with the application and shown on a clone
+
+Built, the drift's code map names both functional specs, every file it names is in the application and none is turri's, the project's or the `.git`'s, and at least one says what its pulse added. The person's git does not ignore `.turri/build-into/code/.turri-codemap.json`. The application committed and cloned - turri's own history of the folder not in the clone - the clone's drift shows the same code map, and tally built.
+
+### regenerates from scratch - a quick take-out with no shell in the first pulse, landing with its build - the person's files and repository untouched
+
+`turri regenerate tally.plain --from-scratch` on the built application: the planner plans the rebuild as any work. A take-out agent ran in one pulse only, ran no shell, and its ledger entries span well under 90 seconds - its 30, and the model call it was in. The person's `NOTES.md`, the ignored bundle, and their repository's commit, refs, stash and reflog are as they were. When the run finished, the marker is gone, the take-out and build land in one pulse (`take out and build again: tally`) with a single commit per changed history - the records, and the application when its files changed - and the ledger agrees with both histories, the code map names both functional specs again with files that are there, and tally is built. When it did not, the rebuild still waits; and when no take-out was committed, the code is as it was and the drift's code map still names both functional specs.
 
 ## Launch
 

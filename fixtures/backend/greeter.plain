@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/backend/python-flask
 description: greeter - a small HTTP service that greets people by name.
 ---

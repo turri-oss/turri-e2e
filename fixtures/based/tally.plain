@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/cli/python-argparse
 description: tally - a command-line tool that counts, built on the code in the base folder, which has its version command.
 ---

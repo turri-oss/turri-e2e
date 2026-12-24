@@ -22,7 +22,7 @@ export interface RunReport {
     exit_code: number | null;
     signal: string | null;
     error: string | null;
-    modules: Array<{ module: string; state: string; why?: string }>;
+    modules: Array<{ module: string; state: string; why?: string }> | null;
   };
   usage: {
     total: Usage;
@@ -41,7 +41,9 @@ export interface RunReport {
     modules: Array<{ module: string; specified: number; with_scenarios: number; completed: number; conformance_tested: number; incomplete_func_ids: string[] }>;
     codebases: string[];
   };
-  spec_gaps?: Array<{ module: string | null; pulse: number | null; pulse_id: string; landed: boolean; question: string; assumption: string }>;
+  memento_gaps?: Array<{ module: string | null; pulse: number | null; pulse_id: string; landed: boolean; question: string; assumption: string }>;
+  /** Reports from before the public memento rename. */
+  spec_gaps?: RunReport["memento_gaps"];
   /** Each testing script a pulse failed on that turri repaired, unattended (the core's docs/headless.md). */
   script_repairs?: Array<{ module: string | null; pulse: number | null; pulse_id: string; landed: boolean; files: string[]; what_was_wrong: string; what_changed: string }>;
   build_dir_export?: { exported: boolean; dir: string; module?: string; commit?: string; files?: number; why?: string } | null;

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { checkPlainTargets, formatCheckResults } from "@turri-dev/core/plain";
 import { suiteConfig } from "./src/project.ts";
 import { readResults, summary } from "./src/results.ts";
 import { FIXTURES, settings } from "./src/settings.ts";
@@ -13,8 +14,7 @@ function doctor(args: string[], cwd: string): { code: number | null; output: str
 
 /**
  * Before any test spends anything: which turri runs, that it reads its results through the same core it runs on, that
- * each model answers with this machine's credentials, and that the machine has the toolchains each fixture's
- * implementation reqs name - `turri doctor`, stopping the suite on anything it marks ✗.
+ * the fixtures parse, the machine has the toolchains they need and each model answers. Check the models last.
  */
 export default function setup(): () => void {
   const install = turriInstall();
@@ -32,18 +32,23 @@ export default function setup(): () => void {
   if (process.env.E2E_SKIP_DOCTOR !== "1") {
     const scratch = mkdtempSync(join(settings.workDir, "doctor-"));
     try {
+      for (const fixture of readdirSync(FIXTURES)) {
+        const source = join(FIXTURES, fixture);
+        const folder = existsSync(join(source, "plain", "config.turri.yaml")) ? "plain" : ".";
+        if (!existsSync(join(source, folder, "config.turri.yaml"))) continue;
+        const copy = join(scratch, fixture);
+        cpSync(source, copy, { recursive: true });
+        const project = join(copy, folder);
+        const failures = checkPlainTargets(project).filter((result) => !result.ok);
+        if (failures.length) throw new Error(`Invalid ***plain in fixture ${fixture}:\n${formatCheckResults(failures)}`);
+        const toolchains = doctor(["--no-models", "--yes"], project);
+        if (toolchains.code !== 0) throw new Error(`turri doctor in the fixture ${fixture} stops the suite - this machine lacks what it builds with:\n${toolchains.output}`);
+      }
       const models = Object.entries(suiteConfig())
         .filter(([key]) => key.endsWith("-model"))
         .flatMap(([key, value]) => [`--${key}`, String(value)]);
       const checked = doctor(models, scratch);
       if (checked.code !== 0) throw new Error(`turri doctor stops the suite - fix what it marks ✗:\n${checked.output}`);
-      for (const fixture of readdirSync(FIXTURES)) {
-        if (!existsSync(join(FIXTURES, fixture, "config.turri.yaml"))) continue;
-        const copy = join(scratch, fixture);
-        cpSync(join(FIXTURES, fixture), copy, { recursive: true });
-        const toolchains = doctor(["--no-models", "--yes"], copy);
-        if (toolchains.code !== 0) throw new Error(`turri doctor in the fixture ${fixture} stops the suite - this machine lacks what it builds with:\n${toolchains.output}`);
-      }
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }

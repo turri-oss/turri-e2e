@@ -177,10 +177,10 @@ export async function expectPromisesKept(expect: ExpectStatic, project: Project,
     else soft(report.pulses.first_landed_seconds ?? null, "no code pulse landed, and the run report's first_landed_seconds is set").toBeNull();
     // Each gap in the ***plain an agent met is one of the run's pulses', landed as its pulse did.
     const byId = new Map(listed.map((pulse) => [pulse.id, pulse]));
-    for (const gap of report.spec_gaps ?? []) {
+    for (const gap of report.memento_gaps ?? report.spec_gaps ?? []) {
       const pulse = byId.get(gap.pulse_id);
-      soft(pulse, `the spec gap "${gap.question}" names pulse ${gap.pulse_id}, which is not one of the run's`).toBeDefined();
-      if (pulse !== undefined) soft(gap.landed, `the spec gap "${gap.question}" says its pulse ${gap.pulse_id} ${gap.landed ? "landed" : "did not land"}`).toBe(pulse.landed);
+      soft(pulse, `the memento gap "${gap.question}" names pulse ${gap.pulse_id}, which is not one of the run's`).toBeDefined();
+      if (pulse !== undefined) soft(gap.landed, `the memento gap "${gap.question}" says its pulse ${gap.pulse_id} ${gap.landed ? "landed" : "did not land"}`).toBe(pulse.landed);
     }
     // The logs it points at are kept in debug mode alone.
     if (promises.debug === true) {

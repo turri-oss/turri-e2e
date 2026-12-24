@@ -1,5 +1,5 @@
 ---
-import:
+imports:
   - stdlib/cli/python-argparse
   - stdlib/cli/conformance/python-argparse
 description: tally - a command-line tool that counts the words of a text and the lines of a file.
